@@ -166,7 +166,7 @@ test('repeats left out are listed', async ({ page }) => {
   const repeat = page
     .getByRole('main')
     .getByText(
-      'is on both Wildflower Motorway and The Best of June & the Lanterns. You’ll hear it once.',
+      'is on both Wildflower Motorway and The Best of June & the Lanterns. Left out the one on The Best of June & the Lanterns.',
     );
   await expect(repeat).toBeHidden();
   await page.getByText('1 repeat left out').click();
