@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { MusicServiceError } from '../music/errors.ts';
 import { createFakeMusicService, makeSong } from '../music/fake.ts';
-import type { Album, Song } from '../music/types.ts';
+import type { ListOptions } from '../music/service.ts';
+import type {
+  Album,
+  Playlist,
+  PlaylistSongs,
+  Song,
+  UnavailableSong,
+} from '../music/types.ts';
 import { createPicksStore } from './picksStore.ts';
 
 const harbour: Album = {
@@ -20,6 +27,7 @@ const onAlbum = (album: Album, count: number) =>
   );
 const harbourSongs = onAlbum(harbour, 3);
 const nightSongs = onAlbum(night, 2);
+const roadTrip: Playlist = { id: 'road', name: 'Road trip' };
 
 /** Replies to getAlbumSongs only when told to. */
 function setUp() {
@@ -33,8 +41,24 @@ function setUp() {
     { reply(songs: Song[]): void; fail(error: unknown): void }
   >();
   const signals: (AbortSignal | undefined)[] = [];
+  const playlistCalls: {
+    signal: AbortSignal | undefined;
+    progress(loaded: number, total?: number): void;
+    reply(songs: Song[], unavailable?: UnavailableSong[]): void;
+    fail(error: unknown): void;
+  }[] = [];
   const service = {
     ...createFakeMusicService(),
+    getPlaylistSongs(_id: string, options: ListOptions = {}) {
+      return new Promise<PlaylistSongs>((resolve, fail) => {
+        playlistCalls.push({
+          signal: options.signal,
+          progress: (...progress) => options.onProgress?.(...progress),
+          reply: (songs, unavailable = []) => resolve({ songs, unavailable }),
+          fail,
+        });
+      });
+    },
     getAlbumSongs(id: string, options?: { signal?: AbortSignal }) {
       signals.push(options?.signal);
       return new Promise<Song[]>((reply, fail) => {
@@ -47,7 +71,16 @@ function setUp() {
     announced.push(text),
   );
   const ids = () => store.get().picks.items.map(({ song }) => song.id);
-  return { store, calls, signals, announced, ids, service, storage };
+  return {
+    store,
+    calls,
+    playlistCalls,
+    signals,
+    announced,
+    ids,
+    service,
+    storage,
+  };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -244,4 +277,167 @@ test('picks up changes made in another tab', () => {
   otherTab.addSong(harbourSongs[0] as Song);
   store.reload();
   expect(ids()).toEqual(['harbour1']);
+});
+
+describe('adding a playlist', () => {
+  /** Starts it, and returns the call it makes. */
+  function start() {
+    app.store.addPlaylist(roadTrip);
+    const call = app.playlistCalls.at(-1);
+    if (!call) throw new Error('Nothing was asked for.');
+    return call;
+  }
+  const adding = () => app.store.get().playlistAdd;
+
+  test('shows progress, then adds every song as one row', async () => {
+    const { store, announced, ids } = app;
+    const call = start();
+    expect(adding()).toEqual({ state: 'adding', playlist: roadTrip });
+    expect(announced).toEqual(['Adding Road trip…']);
+    call.progress(2, 5);
+    expect(adding()).toMatchObject({ loaded: 2, total: 5 });
+    expect(ids()).toEqual([]);
+
+    call.reply([...harbourSongs, ...nightSongs]);
+    await settle();
+    expect(ids()).toHaveLength(5);
+    expect(store.get().picks.items[0]?.playlist).toEqual(roadTrip);
+    expect(adding()).toEqual({
+      state: 'added',
+      playlist: roadTrip,
+      added: 5,
+      alreadyPicked: 0,
+      repeats: 0,
+      unavailable: [],
+    });
+    expect(store.get().notice?.text).toBe('Added “Road trip”');
+  });
+
+  test('counts every song that was not added', async () => {
+    const { store, ids } = app;
+    const [first, second, third] = harbourSongs as [Song, Song, Song];
+    store.addSong(second);
+    const gone = { title: 'Gone' };
+    // One is picked already, and both it and another are there twice.
+    start().reply([first, second, second, third, third], [gone]);
+    await settle();
+    expect(ids()).toEqual(['harbour2', 'harbour1', 'harbour3']);
+    expect(adding()).toMatchObject({
+      added: 2,
+      alreadyPicked: 1,
+      repeats: 2,
+      unavailable: [gone],
+    });
+  });
+
+  test('changes nothing when there is nothing new', async () => {
+    const { store } = app;
+    store.addSong(harbourSongs[0] as Song);
+    store.dismissNotice();
+    start().reply(harbourSongs.slice(0, 1));
+    await settle();
+    expect(adding()).toMatchObject({ added: 0, alreadyPicked: 1 });
+    expect(store.get().notice).toBeUndefined();
+  });
+
+  test('stopping adds nothing, even if the songs still arrive', async () => {
+    const call = start();
+    app.store.stopAddingPlaylist();
+    expect(call.signal?.aborted).toBe(true);
+    call.progress(3, 3);
+    call.reply(harbourSongs);
+    await settle();
+    expect(adding()).toBeUndefined();
+    expect(app.ids()).toEqual([]);
+  });
+
+  test('a stopped request does not affect the one after it', async () => {
+    const old = start();
+    app.store.stopAddingPlaylist();
+    const next = start();
+    old.progress(9, 9);
+    old.fail(new Error('aborted'));
+    await settle();
+    expect(adding()).toEqual({ state: 'adding', playlist: roadTrip });
+    next.reply(harbourSongs);
+    await settle();
+    expect(app.ids()).toHaveLength(3);
+  });
+
+  test('only one at a time', () => {
+    start();
+    app.store.addPlaylist({ id: 'other', name: 'Other' });
+    expect(app.playlistCalls).toHaveLength(1);
+    expect(adding()?.playlist).toBe(roadTrip);
+  });
+
+  test('undoing one playlist leaves the next one loading', async () => {
+    start().reply(harbourSongs);
+    await settle();
+    const next = start();
+    next.progress(1, 2);
+    app.store.undo();
+    expect(app.ids()).toEqual([]);
+    expect(adding()).toMatchObject({ state: 'adding', loaded: 1 });
+    expect(next.signal?.aborted).toBe(false);
+    next.reply(nightSongs);
+    await settle();
+    expect(app.ids()).toEqual(['night1', 'night2']);
+  });
+
+  test('undoing one playlist keeps the failure of the next', async () => {
+    start().reply(harbourSongs);
+    await settle();
+    start().fail(new MusicServiceError({ kind: 'offline' }));
+    await settle();
+    app.store.undo();
+    expect(adding()?.state).toBe('failed');
+  });
+
+  test('a failure adds nothing, and can be tried again', async () => {
+    const call = start();
+    call.progress(100, 214);
+    call.fail(new MusicServiceError({ kind: 'offline' }));
+    await settle();
+    expect(adding()).toEqual({
+      state: 'failed',
+      playlist: roadTrip,
+      failure: { kind: 'offline' },
+    });
+    expect(app.ids()).toEqual([]);
+    start().reply(harbourSongs);
+    await settle();
+    expect(app.ids()).toHaveLength(3);
+  });
+
+  test('carries on when she changes screen, but its result goes', async () => {
+    const call = start();
+    app.store.leaveScreen();
+    expect(adding()?.state).toBe('adding');
+    call.reply(harbourSongs);
+    await settle();
+    expect(adding()?.state).toBe('added');
+    app.store.leaveScreen();
+    expect(adding()).toBeUndefined();
+  });
+
+  test.each(['clear', 'stopAddingAll'] as const)(
+    '%s stops it',
+    async (stop) => {
+      const call = start();
+      app.store[stop]();
+      call.reply(harbourSongs);
+      await settle();
+      expect(adding()).toBeUndefined();
+      expect(app.ids()).toEqual([]);
+    },
+  );
+
+  test('undoing it also takes back what was said about it', async () => {
+    start().reply(harbourSongs);
+    await settle();
+    app.store.undo();
+    expect(app.ids()).toEqual([]);
+    expect(adding()).toBeUndefined();
+  });
 });

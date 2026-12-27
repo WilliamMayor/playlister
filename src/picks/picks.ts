@@ -112,12 +112,15 @@ export interface PickRow {
   isPlaylist: boolean;
 }
 
+/** Also chooses the playlist's drawn cover. */
+export const playlistKey = ({ id }: { id: string }) => `playlist ${id}`;
+
 export function pickRows(picks: Picks): PickRow[] {
   const groups = new Map<string, Pick[]>();
   for (const pick of picks.items) {
     const { song, playlist } = pick;
     const key = playlist
-      ? `playlist ${playlist.id}`
+      ? playlistKey(playlist)
       : song.albumId
         ? `album ${song.albumId}`
         : `song ${song.id}`;

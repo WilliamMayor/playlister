@@ -28,7 +28,7 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | `src/stores.ts` | Creates what the screens share, afresh for each service and after signing out. Read it with `useStores()` and `useStore(store)` |
 | `src/store.ts` | A tiny value holder that React can follow. No state library |
 | `src/router.ts` | Screens live after the `#`: `parseHash`, `hashFor`, and scroll positions for Back |
-| `src/screens/` | One file per screen. `Placeholders.tsx` holds those still to come (#dht, #y6h) |
+| `src/screens/` | One file per screen. `Placeholders.tsx` holds the one still to come (#dht) |
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
@@ -41,7 +41,7 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
-| `browser-tests/` | Playwright tests. `mockItunes.ts` and `mockApple.ts` stand in for Apple. `startInDemo.ts` skips Welcome |
+| `browser-tests/` | Playwright tests. `mockItunes.ts` and `mockApple.ts` stand in for Apple. `startInDemo` and `startSignedIn` skip Welcome |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |

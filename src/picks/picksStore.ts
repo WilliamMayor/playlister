@@ -1,6 +1,12 @@
 import type { MusicFailure } from '../music/errors.ts';
 import type { MusicService } from '../music/service.ts';
-import type { Album, Song } from '../music/types.ts';
+import type {
+  Album,
+  Playlist,
+  PlaylistSongs,
+  Song,
+  UnavailableSong,
+} from '../music/types.ts';
 import { createStore, type ReadableStore } from '../store.ts';
 import { failureFrom, notAddedReason } from '../ui/failureWords.ts';
 import { count } from '../ui/words.ts';
@@ -23,6 +29,27 @@ export interface AddFailure {
   away: boolean;
 }
 
+/** A playlist whose songs are being added, or what came of it. */
+export type PlaylistAdd = { playlist: Playlist } & (
+  | {
+      state: 'adding';
+      /** Missing until the first songs arrive. */
+      loaded?: number;
+      /** Missing when the service can't tell. */
+      total?: number | undefined;
+    }
+  | { state: 'failed'; failure: MusicFailure }
+  | {
+      state: 'added';
+      /** These four account for every song on the playlist. */
+      added: number;
+      alreadyPicked: number;
+      /** Songs on the playlist more than once, not counting the first time. */
+      repeats: number;
+      unavailable: readonly UnavailableSong[];
+    }
+);
+
 export interface Notice {
   text: string;
   /** What Undo goes back to. */
@@ -35,6 +62,8 @@ export interface PicksState {
   adding: ReadonlyMap<string, Album>;
   /** Albums that couldn't be added, by ID. */
   failures: ReadonlyMap<string, AddFailure>;
+  /** One at a time. Its result stays until she changes screen. */
+  playlistAdd: PlaylistAdd | undefined;
   /** The latest change, until she dismisses it or changes screen. */
   notice: Notice | undefined;
 }
@@ -49,10 +78,13 @@ export interface PicksStore extends ReadableStore<PicksState> {
   stopAddingAll(): void;
   /** For an album whose songs are already loaded. */
   addAlbumSongs(album: Album, songs: readonly Song[]): void;
+  /** Fetches the playlist's songs, then adds them. Ignored during another. */
+  addPlaylist(playlist: Playlist): void;
+  stopAddingPlaylist(): void;
   removeAlbum(album: Album): void;
   learnAlbum(album: Album, songs: readonly Song[]): void;
   removeRow(row: PickRow): void;
-  /** Also stops albums still loading. */
+  /** Also stops albums and playlists still loading. */
   clear(): void;
   undo(): void;
   dismissNotice(): void;
@@ -65,7 +97,10 @@ export interface PicksStore extends ReadableStore<PicksState> {
 }
 
 export function createPicksStore(
-  service: globalThis.Pick<MusicService, 'mode' | 'getAlbumSongs'>,
+  service: globalThis.Pick<
+    MusicService,
+    'mode' | 'getAlbumSongs' | 'getPlaylistSongs'
+  >,
   storage: PicksStorage | undefined,
   announce: (text: string) => void,
 ): PicksStore {
@@ -73,9 +108,13 @@ export function createPicksStore(
     picks: loadPicks(storage, service.mode),
     adding: new Map(),
     failures: new Map(),
+    playlistAdd: undefined,
     notice: undefined,
   });
   const requests = new Map<string, AbortController>();
+  let playlistRequest: AbortController | undefined;
+  /** Undoing this one also takes back the playlist's result. */
+  let playlistNotice: Notice | undefined;
   const onScreen = new Map<string, number>();
 
   const update = (changes: Partial<PicksState>) =>
@@ -87,10 +126,14 @@ export function createPicksStore(
   }
 
   /** Makes a change she can undo. */
-  function change(picks: Picks, text: string) {
+  function change(
+    picks: Picks,
+    text: string,
+    changes: Partial<PicksState> = {},
+  ) {
     const before = store.get().picks.items;
     const notice = picks.items === before ? { text } : { text, undo: before };
-    setPicks(picks, { notice });
+    setPicks(picks, { notice, ...changes });
   }
 
   function setFailure(albumId: string, failure: AddFailure | undefined) {
@@ -110,6 +153,13 @@ export function createPicksStore(
 
   function stopAddingAll() {
     for (const albumId of requests.keys()) stopAdding(albumId);
+    stopAddingPlaylist();
+  }
+
+  function stopAddingPlaylist() {
+    playlistRequest?.abort();
+    playlistRequest = undefined;
+    update({ playlistAdd: undefined });
   }
 
   function addAlbumSongs(album: Album, songs: readonly Song[]) {
@@ -148,6 +198,55 @@ export function createPicksStore(
     announce(`${album.title} not added. ${notAddedReason(reason)}`.trim());
   }
 
+  async function addPlaylist(playlist: Playlist) {
+    if (playlistRequest) return;
+    const request = new AbortController();
+    playlistRequest = request;
+    update({ playlistAdd: { state: 'adding', playlist } });
+    announce(`Adding ${playlist.name}…`);
+
+    let found: PlaylistSongs | undefined;
+    let failure: MusicFailure = { kind: 'unknown' };
+    try {
+      found = await service.getPlaylistSongs(playlist.id, {
+        signal: request.signal,
+        onProgress(loaded, total) {
+          if (playlistRequest !== request) return;
+          update({ playlistAdd: { state: 'adding', playlist, loaded, total } });
+        },
+      });
+    } catch (error) {
+      failure = failureFrom(error);
+    }
+    // Stopped, and maybe started again since.
+    if (playlistRequest !== request) return;
+    playlistRequest = undefined;
+    if (!found) {
+      update({ playlistAdd: { state: 'failed', playlist, failure } });
+      return;
+    }
+    const { songs, unavailable } = found;
+    const { picks } = store.get();
+    const { id, name } = playlist;
+    const next = addSongs(picks, songs, { id, name });
+    const added = next.items.length - picks.items.length;
+    const repeats = songs.length - new Set(songs.map((song) => song.id)).size;
+    const playlistAdd: PlaylistAdd = {
+      state: 'added',
+      playlist,
+      added,
+      alreadyPicked: songs.length - repeats - added,
+      repeats,
+      unavailable,
+    };
+    if (added === 0) {
+      update({ playlistAdd });
+      return;
+    }
+    change(next, `Added “${name}”`, { playlistAdd });
+    playlistNotice = store.get().notice;
+  }
+
   return {
     get: store.get,
     subscribe: store.subscribe,
@@ -165,6 +264,10 @@ export function createPicksStore(
     stopAdding,
     stopAddingAll,
     addAlbumSongs,
+    addPlaylist(playlist) {
+      void addPlaylist(playlist);
+    },
+    stopAddingPlaylist,
     removeAlbum(album) {
       stopAdding(album.id);
       const { picks } = store.get();
@@ -186,8 +289,12 @@ export function createPicksStore(
       change({ ...picks, items: [] }, `Cleared ${cleared}`);
     },
     undo() {
-      const { picks, notice } = store.get();
+      const { picks, notice, playlistAdd } = store.get();
       if (!notice?.undo) return;
+      // Another playlist may be loading by now, or have failed.
+      if (notice === playlistNotice && playlistAdd?.state === 'added') {
+        update({ playlistAdd: undefined });
+      }
       const undone = { ...picks, items: notice.undo };
       setPicks(undone, { notice: { text: 'Put back' } });
     },
@@ -198,7 +305,12 @@ export function createPicksStore(
       const failures = new Map(
         [...store.get().failures].filter(([, { away }]) => !away),
       );
-      update({ notice: undefined, failures });
+      const { playlistAdd } = store.get();
+      update({
+        notice: undefined,
+        failures,
+        playlistAdd: playlistAdd?.state === 'adding' ? playlistAdd : undefined,
+      });
     },
     showAlbum(albumId) {
       onScreen.set(albumId, (onScreen.get(albumId) ?? 0) + 1);

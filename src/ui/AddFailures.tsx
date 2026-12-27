@@ -3,14 +3,17 @@ import { FailureNote, TryAgain } from './FailureNote.tsx';
 import { belongsAtTop, notAddedReason } from './failureWords.ts';
 import { focusHeading } from './focus.ts';
 import { Note } from './Note.tsx';
+import { PlaylistResult } from './PlaylistResult.tsx';
 
 /**
- * Albums that couldn't be added, when that can't be said beside the album: she
+ * What came of adding music, when that can't be said where she added it: she
  * has moved on, or it concerns her account or the site.
  */
 export function AddFailures() {
-  const { picks } = useStores();
-  const failures = [...useStore(picks).failures.values()];
+  const { picks, router } = useStores();
+  const isOnPlaylists = useStore(router).screen === 'playlists';
+  const { failures: byAlbum, playlistAdd } = useStore(picks);
+  const failures = [...byAlbum.values()];
   const away = failures.filter((failure) => failure.away);
   const general = failures.find(({ reason }) => belongsAtTop(reason));
   return (
@@ -38,6 +41,14 @@ export function AddFailures() {
           {notAddedReason(reason)}
         </Note>
       ))}
+      {playlistAdd?.state === 'failed' && belongsAtTop(playlistAdd.failure) ? (
+        <FailureNote
+          failure={playlistAdd.failure}
+          onRetry={() => picks.addPlaylist(playlistAdd.playlist)}
+        />
+      ) : (
+        !isOnPlaylists && <PlaylistResult />
+      )}
     </>
   );
 }
