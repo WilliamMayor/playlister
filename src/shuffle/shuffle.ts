@@ -32,6 +32,14 @@ export interface AlbumGroup {
   songs: Song[];
 }
 
+export interface ShuffledSongs extends DistinctSongs {
+  /**
+   * The songs it treated as one album, in the order given. Use these instead of
+   * grouping the result again: groups depend on the order songs come in.
+   */
+  albums: AlbumGroup[];
+}
+
 /**
  * Shuffles songs so the order feels random to a person. Pass Math.random, or
  * createRandom(seed) for an order that can be repeated.
@@ -39,10 +47,11 @@ export interface AlbumGroup {
 export function shuffleSongs(
   songs: readonly Song[],
   random: RandomSource,
-): DistinctSongs {
+): ShuffledSongs {
   const distinct = removeDuplicates(songs);
+  const groups = groupByAlbum(distinct.songs);
   // Shuffled so that ties don't depend on the order songs were added in.
-  const albums = shuffled(groupByAlbum(distinct.songs), random);
+  const albums = shuffled(groups, random);
   const queues = new Map(
     albums.map((album) => [album, orderTracks(album.songs, random).values()]),
   );
@@ -50,7 +59,7 @@ export function shuffleSongs(
     const song = queues.get(album)?.next().value;
     return song ? [song] : [];
   });
-  return { songs: order, duplicates: distinct.duplicates };
+  return { songs: order, duplicates: distinct.duplicates, albums: groups };
 }
 
 /**
