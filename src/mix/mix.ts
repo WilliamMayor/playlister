@@ -18,15 +18,22 @@ export interface Mix {
 
 const MAX_TRIES = 20;
 
-/** Tries not to repeat the order of `previous`, which a short mix could. */
+/**
+ * Tries not to give the order of `previous`, nor the one the songs came in,
+ * which for a playlist is the order it plays in now. Two songs only have two
+ * orders, so then `previous` matters more.
+ */
 export function shuffleMix(
   picked: readonly Song[],
   random: RandomSource,
   previous?: Mix,
 ): Mix {
   let result = shuffleSongs(picked, random);
-  for (let tries = 1; tries < MAX_TRIES && isSameOrder(); tries++) {
-    result = shuffleSongs(picked, random);
+  for (let tries = 1; tries < MAX_TRIES; tries++) {
+    const isRepeat = isSameOrder(result.songs, previous?.songs);
+    if (!isRepeat && !isAsPicked(result.songs)) break;
+    const next = shuffleSongs(picked, random);
+    if (isRepeat || !isSameOrder(next.songs, previous?.songs)) result = next;
   }
   return {
     songs: result.songs,
@@ -35,12 +42,20 @@ export function shuffleMix(
     from: picked.map(({ id }) => id),
   };
 
-  function isSameOrder() {
-    return (
-      previous?.songs.length === result.songs.length &&
-      previous.songs.every(({ id }, index) => id === result.songs[index]?.id)
+  function isAsPicked(songs: readonly Song[]) {
+    const kept = new Set(songs.map(({ id }) => id));
+    return isSameOrder(
+      songs,
+      picked.filter(({ id }) => kept.has(id)),
     );
   }
+}
+
+function isSameOrder(songs: readonly Song[], others?: readonly Song[]) {
+  return (
+    others?.length === songs.length &&
+    others.every(({ id }, index) => id === songs[index]?.id)
+  );
 }
 
 /** The hue of each song that has one, by ID. */
