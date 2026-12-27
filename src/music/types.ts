@@ -32,6 +32,8 @@ export interface Song {
   durationMs?: number;
   /** Square image, ready to use as an <img> source. */
   artworkUrl?: string;
+  /** It can't be played, so show it but never pick or save it. */
+  unavailable?: boolean;
 }
 
 export interface Playlist {

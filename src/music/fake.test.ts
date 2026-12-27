@@ -46,6 +46,13 @@ describe('fake music service', () => {
     expect(await service.getAlbumSongs('al1')).toEqual([one, two]);
   });
 
+  it("passes on that a song can't be played", async () => {
+    const gone = makeSong({ id: 's4', albumId: 'al1', unavailable: true });
+    const service = createFakeMusicService({ albums: [album], songs: [gone] });
+    expect(await service.getAlbumSongs('al1')).toEqual([gone]);
+    expect((await service.search('song')).songs).toEqual([gone]);
+  });
+
   it('lists playlists and their songs, reporting progress', async () => {
     const service = setUp();
     const onProgress = vi.fn();

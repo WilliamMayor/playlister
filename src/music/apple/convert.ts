@@ -81,6 +81,7 @@ export function toSong(resource: Resource): Song {
     isrc: attributes.isrc,
     durationMs: attributes.durationInMillis,
     artworkUrl: artworkUrl(resource),
+    unavailable: attributes.playParams ? undefined : true,
   });
 }
 

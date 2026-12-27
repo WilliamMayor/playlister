@@ -456,6 +456,25 @@ describe('the catalogue', () => {
     expect(onProgress.mock.calls.map(([loaded]) => loaded)).toEqual([301, 451]);
   });
 
+  it("marks songs that can't be played, on albums and in searches", async () => {
+    const service = await setUp();
+    const [track] = albumTracksResponse.data;
+    const { playParams: _, ...attributes } = track?.attributes ?? {};
+    const greyedOut = { ...track, id: 'grey', attributes };
+    kit.respond = ({ path }) =>
+      path.endsWith('/search')
+        ? { results: { songs: { data: [greyedOut, track] } } }
+        : { data: [greyedOut, track] };
+
+    const { songs } = await service.search('trying');
+    for (const found of [songs, await service.getAlbumSongs('1616728060')]) {
+      expect(found.map(({ id, unavailable }) => [id, unavailable])).toEqual([
+        ['grey', true],
+        ['1616728064', undefined],
+      ]);
+    }
+  });
+
   it('keeps an ID inside its part of the address', async () => {
     const service = await setUp();
     kit.respond = () => ({ data: [] });
