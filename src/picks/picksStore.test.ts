@@ -240,6 +240,36 @@ describe('when an album cannot be added', () => {
   });
 });
 
+describe('an album with songs that can’t be played', () => {
+  const [first, second, third] = harbourSongs as [Song, Song, Song];
+  const gone = { ...second, unavailable: true };
+
+  test('adds the others, and says some were left out', async () => {
+    const { store, calls, ids } = app;
+    store.addAlbum(harbour);
+    calls.get('harbour')?.reply([first, gone, third]);
+    await settle();
+    expect(ids()).toEqual(['harbour1', 'harbour3']);
+    expect(store.get().notice?.text).toBe(
+      '1 song can’t be played. Added the rest of “Harbour Lights”',
+    );
+  });
+
+  test('adds nothing and says so when none can be', async () => {
+    const { store, calls, ids, announced } = app;
+    store.showAlbum(harbour.id);
+    store.addAlbum(harbour);
+    calls.get('harbour')?.reply([gone]);
+    await settle();
+    expect(ids()).toEqual([]);
+    expect(store.get().notice).toBeUndefined();
+    expect(store.get().failures.get('harbour')?.reason.kind).toBe('no-songs');
+    expect(announced.at(-1)).toBe(
+      'Harbour Lights not added. It has no songs we can use.',
+    );
+  });
+});
+
 describe('removing', () => {
   test("an album's worth, and nothing else", () => {
     const { store, ids } = app;

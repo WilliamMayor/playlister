@@ -15,7 +15,10 @@ export interface Pick {
 /** An album whose songs have been fetched, so its true size is known. */
 export interface KnownAlbum {
   title: string;
+  /** Only songs that can be played. */
   songIds: readonly string[];
+  /** Titles of the songs that can't. Missing if there are none. */
+  unplayable?: readonly string[];
 }
 
 export interface Picks {
@@ -27,7 +30,7 @@ export interface Picks {
 
 export const noPicks: Picks = { items: [], albums: new Map() };
 
-/** Songs already picked stay where they are. */
+/** Songs already picked stay where they are. Unavailable ones are left out. */
 export function addSongs(
   picks: Picks,
   songs: readonly Song[],
@@ -36,7 +39,7 @@ export function addSongs(
   const picked = pickedIds(picks);
   const added: Pick[] = [];
   for (const song of songs) {
-    if (picked.has(song.id)) continue;
+    if (song.unavailable || picked.has(song.id)) continue;
     picked.add(song.id);
     added.push(playlist ? { song, playlist } : { song });
   }
@@ -71,9 +74,14 @@ export function learnAlbum(
   album: Album,
   songs: readonly Song[],
 ): Picks {
-  const known = {
+  const playable = songs.filter(({ unavailable }) => !unavailable);
+  const unplayable = songs
+    .filter(({ unavailable }) => unavailable)
+    .map(({ title }) => title);
+  const known: KnownAlbum = {
     title: album.title,
-    songIds: [...new Set(songs.map(({ id }) => id))],
+    songIds: [...new Set(playable.map(({ id }) => id))],
+    ...(unplayable.length > 0 && { unplayable }),
   };
   return { ...picks, albums: new Map(picks.albums).set(album.id, known) };
 }
@@ -81,15 +89,20 @@ export function learnAlbum(
 export interface AlbumStatus {
   state: 'none' | 'some' | 'all';
   picked: number;
+  /** Leaves out songs that can't be played, once its songs are known. */
   total: number | undefined;
+  /** Titles of the songs that can't be played, if it is known to have any. */
+  unplayable: readonly string[] | undefined;
 }
 
 export function albumStatus(picks: Picks, album: Album): AlbumStatus {
   const picked = pickedSongsOnAlbum(picks, album.id).length;
-  const total = picks.albums.get(album.id)?.songIds.length ?? album.trackCount;
-  if (picked === 0) return { state: 'none', picked, total };
+  const known = picks.albums.get(album.id);
+  const total = known?.songIds.length ?? album.trackCount;
+  const unplayable = known?.unplayable;
+  if (picked === 0) return { state: 'none', picked, total, unplayable };
   const all = total !== undefined && picked >= total;
-  return { state: all ? 'all' : 'some', picked, total };
+  return { state: all ? 'all' : 'some', picked, total, unplayable };
 }
 
 export function pickedSongsOnAlbum(picks: Picks, albumId: string): string[] {
@@ -110,6 +123,11 @@ export interface PickRow {
   detail: string;
   songs: readonly Song[];
   isPlaylist: boolean;
+  /**
+   * Titles left out of an album because they can't be played. Empty until the
+   * rest of it is picked.
+   */
+  unplayable: readonly string[];
 }
 
 /** Also chooses the playlist's drawn cover. */
@@ -141,20 +159,35 @@ function describe(picks: Picks, first: Pick, songs: readonly Song[]) {
   const songCount = count(songs.length, 'song');
   const { song, playlist } = first;
   if (playlist) {
-    return { name: playlist.name, detail: `Playlist · ${songCount}` };
+    return {
+      name: playlist.name,
+      detail: `Playlist · ${songCount}`,
+      unplayable: [],
+    };
   }
-  if (songs.length === 1) {
-    return { name: song.title, detail: `${songCount} · ${song.artist}` };
-  }
-  const known = picks.albums.get(song.albumId ?? '');
+  const albumId = song.albumId ?? '';
+  const known = picks.albums.get(albumId);
   const total = known?.songIds.length;
+  // Some of the album may be in a playlist's row.
+  const unplayable =
+    known?.unplayable &&
+    pickedSongsOnAlbum(picks, albumId).length === known.songIds.length
+      ? known.unplayable
+      : [];
+  if (songs.length === 1) {
+    const detail = `${songCount} · ${song.artist}`;
+    return { name: song.title, detail, unplayable };
+  }
   return {
     name: known?.title ?? song.albumTitle ?? song.title,
     detail:
       total === undefined
         ? songCount
         : songs.length >= total
-          ? `Whole album · ${songCount}`
+          ? known?.unplayable
+            ? songCount
+            : `Whole album · ${songCount}`
           : `${songs.length} of ${count(total, 'song')}`,
+    unplayable,
   };
 }

@@ -561,6 +561,9 @@ main {
   color: var(--color-text);
   text-decoration: none;
 }
+.row--off .name {
+  color: var(--color-text-muted);
+}
 .album .name {
   display: -webkit-box;
   -webkit-box-orient: vertical;

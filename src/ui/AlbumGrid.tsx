@@ -6,7 +6,7 @@ import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
 import { AlbumCover } from './covers.tsx';
 import { notAddedReason } from './failureWords.ts';
-import { count } from './words.ts';
+import { count, unplayableWords } from './words.ts';
 
 export function AlbumGrid({ albums }: { albums: readonly Album[] }) {
   return (
@@ -54,6 +54,9 @@ function AlbumCard({ album }: { album: Album }) {
               </span>
             )
           )}
+          {status.state === 'all' && status.unplayable && (
+            <span className="sub">{unplayableWords(status.unplayable)}</span>
+          )}
         </div>
         <AlbumButton
           album={album}
@@ -98,7 +101,7 @@ function AlbumButton({ album, status, isWaiting }: AlbumButtonProps) {
     }
     if (status.state === 'all') {
       return {
-        label: `Remove ${allSongs(status.total)} on ${title}`,
+        label: `Remove ${allSongs(status)} on ${title}`,
         Icon: Check,
         look: 'add--on',
         onClick: () => picks.removeAlbum(album),
@@ -108,7 +111,7 @@ function AlbumButton({ album, status, isWaiting }: AlbumButtonProps) {
       label:
         status.state === 'some'
           ? `Add the rest of ${title}`
-          : `Add ${allSongs(status.total)} on ${title}`,
+          : `Add ${allSongs(status)} on ${title}`,
       Icon: Plus,
       look: '',
       onClick: () => picks.addAlbum(album),
@@ -116,7 +119,10 @@ function AlbumButton({ album, status, isWaiting }: AlbumButtonProps) {
   }
 }
 
-function allSongs(total: number | undefined): string {
-  if (total === undefined) return 'all songs';
+function allSongs({ total, unplayable }: AlbumStatus): string {
+  // None of its songs may be playable.
+  if (!total) return 'all songs';
+  // "All" would be wrong.
+  if (unplayable) return count(total, 'song');
   return total === 1 ? 'the song' : `all ${count(total, 'song')}`;
 }

@@ -9,7 +9,7 @@ import { useStore, useStores } from '../stores.ts';
 import { Cover } from './Cover.tsx';
 import { SongCover } from './covers.tsx';
 import { MixStrip } from './MixStrip.tsx';
-import { count } from './words.ts';
+import { count, unplayableWords } from './words.ts';
 
 /** The heading and list. The Shuffle button is separate. */
 export function YourPicks({ headingLevel }: { headingLevel: 1 | 2 }) {
@@ -67,6 +67,11 @@ export function YourPicks({ headingLevel }: { headingLevel: 1 | 2 }) {
                 <span className="row__text">
                   <span className="name">{row.name}</span>
                   <span className="sub">{row.detail}</span>
+                  {row.unplayable.length > 0 && (
+                    <span className="sub">
+                      {unplayableWords(row.unplayable)}
+                    </span>
+                  )}
                 </span>
                 <button
                   className="add add--plain"
