@@ -13,6 +13,12 @@ import { examplePlaylists } from './playlists.ts';
 /** Apple allows only about 20 calls a minute, and a search takes three. */
 const TYPING_PAUSE_MS = 300;
 
+/**
+ * Longer than a double-click. If the last screen came sooner, the second click
+ * would press whatever is now where Save was.
+ */
+const SAVING_MS = 600;
+
 /** Real music from Apple's public search, but saving is only simulated. */
 export function createDemoMusicService(): MusicService {
   const remembered = new Map<string, unknown>();
@@ -101,6 +107,7 @@ export function createDemoMusicService(): MusicService {
     },
 
     async createPlaylist({ name }) {
+      await pause(SAVING_MS);
       savedCount += 1;
       return { id: `simulated-${savedCount}`, name, simulated: true };
     },

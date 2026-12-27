@@ -108,6 +108,28 @@ test('double-clicking Save makes one playlist', async ({ page }) => {
   await expect(nameBox(page)).toHaveValue(/ shuffle 2$/);
 });
 
+test('the second click of a slower double-click does not leave the demo', async ({
+  page,
+}) => {
+  // Where the last screen's buttons take the place of Save.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await pickTwoAlbums(page);
+  const box = await button(page, 'Save playlist').boundingBox();
+  if (!box) throw new Error('Save is not on screen.');
+  // Inside Save, and over "Leave the demo" once the screen changes.
+  for (const across of [0.2, 0.8]) {
+    const at = [box.x + box.width * across, box.y + box.height / 2] as const;
+    await page.mouse.click(...at);
+    await page.waitForTimeout(150);
+    await page.mouse.click(...at);
+    await expect(heading(page)).toHaveText('That’s the end of the demo');
+    await page.waitForTimeout(150);
+    await expect(page).toHaveURL(/#saved$/);
+    await page.goBack();
+    await expect(heading(page)).toHaveText('Here’s your mix');
+  }
+});
+
 test('a reload and Back keep the order, and a Shuffle button does not', async ({
   page,
 }) => {
@@ -271,6 +293,7 @@ test('part of a save is explained, and saving again clears it', async ({
   await expect(page.getByRole('alert').getByRole('button')).toHaveCount(0);
   expect(await order(page)).toEqual(before);
   await button(page, 'Save playlist').click();
+  await expect(heading(page)).toHaveText('That’s the end of the demo');
   await page.goBack();
   await expect(heading(page)).toHaveText('Here’s your mix');
   await expect(page.getByRole('alert')).toHaveCount(0);

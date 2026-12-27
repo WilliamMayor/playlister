@@ -251,8 +251,8 @@ describe('demo playlists', () => {
   it('only simulates saving, as a new playlist each time', async () => {
     const service = createDemoMusicService();
     const mix = { name: 'Mix', songs: [makeSong()] };
-    const first = await service.createPlaylist(mix);
-    const second = await service.createPlaylist(mix);
+    const first = await settle(service.createPlaylist(mix));
+    const second = await settle(service.createPlaylist(mix));
     expect(first).toMatchObject({ name: 'Mix', simulated: true });
     expect(second.id).not.toBe(first.id);
     expect(fetchMock).not.toHaveBeenCalled();
