@@ -54,6 +54,8 @@ export interface Notice {
   text: string;
   /** What Undo goes back to. */
   undo?: readonly Pick[];
+  /** Set if Undo also has more than her picks to put back. */
+  onUndo?: () => void;
   /** Stays when the screen next changes, but not the time after. */
   outlivesScreen?: boolean;
 }
@@ -85,6 +87,15 @@ export interface PicksStore extends ReadableStore<PicksState> {
   stopAddingPlaylist(): void;
   removeAlbum(album: Album): void;
   learnAlbum(album: Album, songs: readonly Song[]): void;
+  /**
+   * Swaps every pick for a playlist's songs, and stops music still loading.
+   * Offers Undo on the next screen, and calls `onUndo` once her picks are back.
+   */
+  replaceAll(
+    playlist: Playlist,
+    songs: readonly Song[],
+    onUndo: () => void,
+  ): void;
   removeRow(row: PickRow): void;
   /**
    * Also stops albums and playlists still loading. Set `outlivesScreen` if the screen is about
@@ -291,6 +302,19 @@ export function createPicksStore(
     learnAlbum(album, songs) {
       setPicks(learnAlbum(store.get().picks, album, songs));
     },
+    replaceAll({ id, name }, songs, onUndo) {
+      stopAddingAll();
+      const { picks } = store.get();
+      const before = picks.items;
+      const next = addSongs({ ...picks, items: [] }, songs, { id, name });
+      const notice: Notice = {
+        text: `Replaced your ${count(before.length, 'pick')}`,
+        undo: before,
+        onUndo,
+        outlivesScreen: true,
+      };
+      setPicks(next, { notice: before.length > 0 ? notice : undefined });
+    },
     removeRow({ name, songs }) {
       const songIds = songs.map(({ id }) => id);
       const picks = removeSongs(store.get().picks, songIds);
@@ -312,7 +336,12 @@ export function createPicksStore(
         update({ playlistAdd: undefined });
       }
       const undone = { ...picks, items: notice.undo };
-      setPicks(undone, { notice: { text: 'Put back' } });
+      const { onUndo } = notice;
+      // More to put back means going back to the screen it was changed on.
+      setPicks(undone, {
+        notice: { text: 'Put back', ...(onUndo && { outlivesScreen: true }) },
+      });
+      onUndo?.();
     },
     dismissNotice() {
       update({ notice: undefined });

@@ -224,6 +224,31 @@ describe('shuffling', () => {
     }
   });
 
+  test.each<[string, Song[]]>([
+    ['two songs', [loose('1'), loose('2')]],
+    ['three from one album', [on('a', '1'), on('a', '2'), on('a', '3')]],
+    ['an album with one other song', [on('a', '1'), loose('2'), on('a', '3')]],
+    ['a repeat', [loose('1'), loose('2'), { ...loose('3'), title: '1' }]],
+  ])('never leaves songs in the order they came in: %s', (_, picked) => {
+    const random = createRandom(1);
+    for (let time = 0; time < 50; time++) {
+      const { songs } = shuffleMix(picked, random);
+      expect(songs).not.toEqual(picked.filter((song) => songs.includes(song)));
+    }
+  });
+
+  test('avoids both that order and the last one, if it can', () => {
+    const picked = [loose('1'), loose('2'), loose('3')];
+    const random = createRandom(1);
+    let mix = shuffleMix(picked, random);
+    for (let time = 0; time < 50; time++) {
+      const next = shuffleMix(picked, random, mix);
+      expect(next.songs).not.toEqual(mix.songs);
+      expect(next.songs).not.toEqual(picked);
+      mix = next;
+    }
+  });
+
   test('ends when there is only one order', () => {
     const one = shuffleMix([loose('1')], Math.random);
     expect(shuffleMix([loose('1')], Math.random, one).songs).toHaveLength(1);

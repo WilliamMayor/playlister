@@ -24,6 +24,7 @@ import { FailureNote } from './ui/FailureNote.tsx';
 import { failureFrom } from './ui/failureWords.ts';
 import { focusHeading } from './ui/focus.ts';
 import { Mark } from './ui/Mark.tsx';
+import { ReshuffleAtTop } from './ui/ReshuffleResult.tsx';
 import { SaveMessages } from './ui/SaveMessages.tsx';
 import { Spoken } from './ui/Spoken.tsx';
 import { Toast } from './ui/Toast.tsx';
@@ -64,6 +65,7 @@ function Shell() {
       {signOutProblem}
       {entered && <SaveMessages screen={route.screen} />}
       <AddFailures />
+      <ReshuffleAtTop />
       {screen.content}
     </>
   );
@@ -255,7 +257,7 @@ function useIsWide(): boolean {
 
 /** Does what a browser would if each screen were its own page. */
 function useScreenChange(key: string, title: string) {
-  const { router, picks } = useStores();
+  const { router, picks, reshuffle } = useStores();
   const { entered } = useStore(useVisit());
   const shown = useRef(key);
   useLayoutEffect(() => {
@@ -263,10 +265,11 @@ function useScreenChange(key: string, title: string) {
     if (shown.current === key) return;
     shown.current = key;
     picks.leaveScreen();
+    reshuffle.leaveScreen();
     // Signing out changes the screen before the address.
     scrollTo(0, entered ? router.savedScroll() : 0);
     focusHeading();
-  }, [key, title, router, picks, entered]);
+  }, [key, title, router, picks, reshuffle, entered]);
 }
 
 /** Hidden tabs don't search, and picks may change in another tab. */

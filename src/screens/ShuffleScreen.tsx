@@ -16,6 +16,7 @@ import { Cover } from '../ui/Cover.tsx';
 import { FailureNote } from '../ui/FailureNote.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
+import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
 import { useGlide } from '../ui/useGlide.ts';
 import { count } from '../ui/words.ts';
 
@@ -125,6 +126,7 @@ const Summary = memo(function Summary({ mix }: { mix: Mix }) {
         hues={mix.songs.map(({ id }) => hues.get(id))}
         keys={mix.songs.map(({ id }) => id)}
       />
+      <ReshuffleLeftOut />
       {crowded && (
         <Note
           title="Mostly one album"

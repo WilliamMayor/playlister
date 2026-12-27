@@ -484,3 +484,45 @@ describe('adding a playlist', () => {
     expect(adding()).toBeUndefined();
   });
 });
+
+describe('swapping every pick for a playlist', () => {
+  test('takes one step, stops music still loading, and says how many went', async () => {
+    const { store, calls, ids } = app;
+    store.addAlbumSongs(harbour, harbourSongs);
+    store.addAlbum(night);
+    store.replaceAll(roadTrip, onAlbum(night, 2), () => {});
+    expect(ids()).toEqual(['night1', 'night2']);
+    expect(store.get().picks.items[0]?.playlist).toEqual(roadTrip);
+    expect(store.get().notice?.text).toBe('Replaced your 3 picks');
+    calls.get('night')?.reply(onAlbum(night, 3));
+    await settle();
+    expect(ids()).toHaveLength(2);
+  });
+
+  test('is undone on the next screen, which says so', () => {
+    const { store, ids } = app;
+    store.addSong(harbourSongs[0] as Song);
+    let undone = 0;
+    store.replaceAll(roadTrip, nightSongs, () => {
+      undone++;
+      // The screen changes back.
+      store.leaveScreen();
+    });
+    expect(store.get().notice?.text).toBe('Replaced your 1 pick');
+    store.leaveScreen();
+    store.undo();
+    expect(ids()).toEqual(['harbour1']);
+    expect(undone).toBe(1);
+    expect(store.get().notice?.text).toBe('Put back');
+    store.leaveScreen();
+    expect(store.get().notice).toBeUndefined();
+  });
+
+  test('says nothing if she had none', () => {
+    const { store } = app;
+    store.addSong(harbourSongs[0] as Song);
+    store.removeSong(harbourSongs[0] as Song);
+    store.replaceAll(roadTrip, nightSongs, () => {});
+    expect(store.get().notice).toBeUndefined();
+  });
+});

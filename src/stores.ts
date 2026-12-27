@@ -1,5 +1,9 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { createMixStore, type MixStore } from './mix/mixStore.ts';
+import {
+  createReshuffleStore,
+  type ReshuffleStore,
+} from './mix/reshuffleStore.ts';
 import type { MusicService } from './music/service.ts';
 import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
@@ -19,6 +23,8 @@ export interface Stores {
   search: SearchStore;
   /** The shuffled order, and saving it. */
   mix: MixStore;
+  /** Making a mix straight from a playlist. */
+  reshuffle: ReshuffleStore;
   /** Spoken by screen readers, and not shown. */
   announcement: ReadableStore<Announcement>;
   announce(text: string): void;
@@ -56,6 +62,12 @@ export function createStores(
     onSaved: () => router.go({ screen: 'saved' }),
     onLateSave,
   });
+  const reshuffle = createReshuffleStore(service, picks, mix, {
+    announce,
+    onReady: () => router.go({ screen: 'shuffle' }),
+    // Takes the place of Shuffle, or Back would show the earlier mix there.
+    onUndo: () => router.replace({ screen: 'playlists' }),
+  });
   // Before any screen hears of the change, so that Shuffle has a mix to draw.
   const followRoute = () => {
     const { screen } = router.get();
@@ -72,6 +84,7 @@ export function createStores(
     announce,
     picks,
     mix,
+    reshuffle,
     search: createSearchStore(service, {
       announce,
       onSettle: (term) => router.replace({ screen: 'search', term }),
@@ -81,6 +94,7 @@ export function createStores(
     close() {
       stopFollowing();
       mix.stop();
+      reshuffle.close();
       picks.stopAddingAll();
     },
   };

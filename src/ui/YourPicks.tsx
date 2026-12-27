@@ -13,7 +13,7 @@ import { count, unplayableWords } from './words.ts';
 
 /** The heading and list. The Shuffle button is separate. */
 export function YourPicks({ headingLevel }: { headingLevel: 1 | 2 }) {
-  const { picks: store } = useStores();
+  const { picks: store, reshuffle } = useStores();
   const { picks } = useStore(store);
   const { bars } = usePickColours();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -39,6 +39,7 @@ export function YourPicks({ headingLevel }: { headingLevel: 1 | 2 }) {
             className="btn btn--quiet"
             type="button"
             onClick={() => {
+              reshuffle.cancel();
               store.clear();
               heading.current?.focus();
             }}
