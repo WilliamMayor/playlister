@@ -8,13 +8,13 @@ Run `npm ci` first: each git worktree needs its own `node_modules`. If `npm` isn
 
 | Command | Does |
 |---|---|
-| `npm run check` | Every check. Must pass before review and before merging |
+| `npm run check` | Every check. Must pass before review and before merging. Ignores any Apple token and leaves a demo build in `dist/` |
 | `npm run dev` | Dev server |
 | `npm run lint:fix` | Fixes formatting, import order and simple lint problems |
 | `npm test -- src/music` | Unit tests under one path |
 | `npm run build && npm run test:browser -- -g "name"` | Browser tests matching a name |
 
-Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once. A failed test leaves a trace in `test-results/`.
+Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
 
 `@playwright/test` is pinned to an exact version because it must match the container image. Upgrading it means pulling the new image (about 3 GB).
 
@@ -65,7 +65,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 2. **Review.** The reviewer saves `review.md` on the task and delegates it back to whoever built it, even when approved, saying "Approved, please merge" or "Changes needed".
 3. **Merge**, once approved:
    1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`.
-   2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, another agent is merging, so try again.
+   2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, another agent is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
    3. Move the task to **review**, which means "merged, waiting for billy to mark it done".
 4. **Start what is next.** In the task table in `build-plan.md`, find the tasks that needed yours. Delegate each one to the agent listed if everything it needs is merged, it is still in To do and it has no delegate. Check with `git log main --merges` and the task's status. Never delegate #9jy, which is for billy.
 5. **Clear your own delegation** last, because that ends your session.

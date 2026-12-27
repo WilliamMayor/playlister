@@ -4,6 +4,7 @@ import type { SavedPlaylist, Song } from './types.ts';
 export type MusicFailure =
   | { kind: 'offline' }
   | { kind: 'rate-limited'; retryAfterSeconds?: number }
+  /** Never signed in, or the sign-in has expired. */
   | { kind: 'signed-out' }
   | { kind: 'sign-in-cancelled' }
   | { kind: 'no-subscription' }

@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "sh scripts/browser-tests.sh",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:browser"
+    "check": "npm run lint && npm run typecheck && npm test && VITE_APPLE_MUSIC_TOKEN= npm run build && npm run test:browser"
   },
   "dependencies": {
     "react": "^19.3.1",
