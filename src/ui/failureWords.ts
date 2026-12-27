@@ -17,13 +17,14 @@ export function belongsAtTop({ kind }: { kind: string }): boolean {
   ].includes(kind);
 }
 
-function howLong({ retryAfterSeconds }: { retryAfterSeconds?: number }) {
+/** Goes after "Wait". */
+export function howLong({ retryAfterSeconds }: { retryAfterSeconds?: number }) {
   return retryAfterSeconds
     ? `about ${waitInWords(retryAfterSeconds)}`
     : 'a minute';
 }
 
-interface FailureWords {
+export interface FailureWords {
   title: string;
   body: string;
   /** Something she can put right by waiting or signing in, not a fault. */

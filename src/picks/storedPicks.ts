@@ -57,11 +57,11 @@ function readPicks(data: unknown): Picks | undefined {
   return { items: [...distinct.values()], albums: new Map(albums) };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-const isString = (value: unknown) => typeof value === 'string';
+export const isString = (value: unknown) => typeof value === 'string';
 const isOptionalString = (value: unknown) =>
   value === undefined || typeof value === 'string';
 const isOptionalNumber = (value: unknown) =>
@@ -76,7 +76,7 @@ function isPick(value: unknown): value is Pick {
   );
 }
 
-function isSong(value: unknown): value is Song {
+export function isSong(value: unknown): value is Song {
   return (
     isRecord(value) &&
     isString(value.id) &&
