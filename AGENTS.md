@@ -31,7 +31,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/demo/` | Demo service. A placeholder until #mx7 |
 | `src/music/apple/` | Apple Music service. A placeholder until #j4q |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
-| `src/shuffle/` | The shuffle, a pure module (#rzj creates it) |
+| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
