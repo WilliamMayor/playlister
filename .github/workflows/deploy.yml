@@ -36,7 +36,6 @@ jobs:
       contents: read
       pages: read
     outputs:
-      mode: ${{ steps.sign.outputs.mode }}
       # Not a secret: it is published in the page.
       token: ${{ steps.sign.outputs.token }}
     steps:
@@ -57,21 +56,9 @@ jobs:
           APPLE_MUSIC_KEY_ID: ${{ vars.APPLE_MUSIC_KEY_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_MUSIC_ORIGIN: ${{ steps.pages.outputs.origin }}
-          PUBLISH_DEMO: ${{ vars.PUBLISH_DEMO }}
         run: |
-          if [ -z "$APPLE_MUSIC_PRIVATE_KEY$APPLE_MUSIC_KEY_ID$APPLE_TEAM_ID" ]; then
-            # Off unless asked for: Apple's terms may not allow a public demo.
-            # Failing also means lost settings are noticed.
-            if [ "$PUBLISH_DEMO" != true ]; then
-              echo "::error::No Apple settings found, so nothing was published. Add them, or read 'Publishing the demo' in docs/going-live.md."
-              exit 1
-            fi
-            echo "::notice::No Apple settings found and PUBLISH_DEMO is true, so this is a demo-only site."
-            echo "mode=demo" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # Without the settings, this names the missing ones and fails.
           token=$(node scripts/apple-token.ts)
-          echo "mode=apple" >> "$GITHUB_OUTPUT"
           echo "token=$token" >> "$GITHUB_OUTPUT"
 
   build:
@@ -81,13 +68,12 @@ jobs:
     permissions:
       contents: read
     env:
-      MODE: ${{ needs.token.outputs.mode }}
       VITE_APPLE_MUSIC_TOKEN: ${{ needs.token.outputs.token }}
     steps:
-      # Without this, a lost token would quietly replace the site with the demo.
+      # Without this, a lost token would quietly publish a site nobody can sign in to.
       - name: Check the token arrived
         run: |
-          if [ "$MODE" != demo ] && [ -z "$VITE_APPLE_MUSIC_TOKEN" ]; then
+          if [ -z "$VITE_APPLE_MUSIC_TOKEN" ]; then
             echo "::error::The token was signed but did not reach this job."
             exit 1
           fi
