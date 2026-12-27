@@ -140,6 +140,13 @@ describe('shuffleSongs', () => {
     },
   );
 
+  it('usually keeps neighbouring tracks further apart than that', () => {
+    const wide = runs(makeMix(12)).filter(
+      (songs) => closest(songs, neighbours) >= 3,
+    );
+    expect(wide.length).toBeGreaterThan(RUNS * 0.9);
+  });
+
   it('never plays three tracks in album order', () => {
     for (const songs of runs(makeMix(3), 200)) {
       expect(['A1,A2,A3', 'A3,A2,A1']).not.toContain(ids(songs).join());
@@ -168,6 +175,52 @@ describe('shuffleSongs', () => {
         expect(song.albumTitle).not.toBe(songs[index]?.albumTitle);
       });
     }
+  });
+
+  describe('when only some songs have an album ID', () => {
+    const titled = (songs: Song[], albumTitle: string, artist?: string) =>
+      songs.map((song) => ({
+        ...song,
+        albumTitle,
+        artist: artist ?? song.artist,
+      }));
+    /** Drops the ID from every third song, after noting its real album. */
+    const withGaps = (songs: Song[]) => {
+      const albums = new Map(songs.map(({ id, albumId }) => [id, albumId]));
+      const mix = songs.map(({ albumId, ...song }, index) =>
+        index % 3 === 1 ? song : { ...song, albumId },
+      );
+      const restore = (song: Song) => ({
+        ...song,
+        albumId: albums.get(song.id),
+      });
+      return runs(mix).map((order) => order.map(restore));
+    };
+
+    it('still keeps each album and its neighbouring tracks apart', () => {
+      const mix = makeMix(12, 12, 12, 12, 12);
+      const results = withGaps(
+        mix.map((song, index) => ({
+          ...song,
+          // Releases don't always write a title the same way.
+          albumTitle: `${index % 2 ? 'ALBUM' : 'Album'} ${song.albumId}`,
+        })),
+      );
+      for (const songs of results) {
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(3);
+        expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(6);
+      }
+    });
+
+    it('uses the artist to tell apart albums that share a title', () => {
+      const results = withGaps([
+        ...titled(makeMix(6), 'Greatest Hits', 'One'),
+        ...titled(makeMix(0, 6), 'Greatest Hits', 'Two'),
+      ]);
+      for (const songs of results) {
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(2);
+      }
+    });
   });
 
   it('breaks up an album that dominates the list as evenly as it can', () => {

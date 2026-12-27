@@ -1,5 +1,9 @@
 import type { Song } from '../music/types.ts';
-import { type DistinctSongs, removeDuplicates } from './duplicates.ts';
+import {
+  type DistinctSongs,
+  removeDuplicates,
+  simplify,
+} from './duplicates.ts';
 import { pickRandom, type RandomSource, shuffled } from './random.ts';
 
 /*
@@ -49,20 +53,56 @@ export function shuffleSongs(
   return { songs: order, duplicates: distinct.duplicates };
 }
 
-/** A song with no album is a group of its own. */
+/**
+ * A song with no album ID joins the album with the same title. If several share
+ * it, such as "Greatest Hits", one with a song by the same artist is preferred.
+ * If none has one, it joins the first: artists often vary within an album, and
+ * keeping unrelated songs apart does less harm than putting an album together.
+ *
+ * A song with no album is a group of its own.
+ */
 function groupByAlbum(songs: readonly Song[]): AlbumGroup[] {
-  const albums = new Map<string | Song, AlbumGroup>();
+  const groups: AlbumGroup[] = [];
+  const addGroup = (song: Song) => {
+    const group: AlbumGroup = { songs: [song] };
+    groups.push(group);
+    return group;
+  };
+
+  const byId = new Map<string, AlbumGroup>();
+  const byTitle = new Map<string, AlbumGroup>();
+  const byTitleAndArtist = new Map<string, AlbumGroup>();
+  const titleAndArtist = (title: string, artist: string) =>
+    JSON.stringify([title, simplify(artist)]);
+
   for (const song of songs) {
-    const key = song.albumId
-      ? `id:${song.albumId}`
-      : song.albumTitle
-        ? `title:${song.albumTitle}`
-        : song;
-    const album = albums.get(key);
-    if (album) album.songs.push(song);
-    else albums.set(key, { songs: [song] });
+    if (!song.albumId) continue;
+    let group = byId.get(song.albumId);
+    if (group) group.songs.push(song);
+    else {
+      group = addGroup(song);
+      byId.set(song.albumId, group);
+    }
+    const title = simplify(song.albumTitle ?? '');
+    if (!title) continue;
+    if (!byTitle.has(title)) byTitle.set(title, group);
+    const key = titleAndArtist(title, song.artist);
+    if (!byTitleAndArtist.has(key)) byTitleAndArtist.set(key, group);
   }
-  return [...albums.values()];
+
+  for (const song of songs) {
+    if (song.albumId) continue;
+    const title = simplify(song.albumTitle ?? '');
+    const group =
+      byTitleAndArtist.get(titleAndArtist(title, song.artist)) ??
+      byTitle.get(title);
+    if (group) group.songs.push(song);
+    else {
+      const added = addGroup(song);
+      if (title) byTitle.set(title, added);
+    }
+  }
+  return groups;
 }
 
 /** Says which album each place in the list goes to. */
