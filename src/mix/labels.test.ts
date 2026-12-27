@@ -58,6 +58,19 @@ describe('labelled live', () => {
     'Dreams (Live Duet)',
     'Dreams (Live Stream)',
     'Dreams (Live Bootleg)',
+    'Radio Ga Ga (Live Aid)',
+    'Bohemian Rhapsody (Live Aid)',
+    'Hammer To Fall (Live Aid)',
+    'We Are The Champions (Live Aid)',
+    'Ay-Oh (Live Aid)',
+    'Dreams - Live Aid',
+    'Dreams (Live Aid, 1985)',
+    'Queen (Live2023『Summerlight Seeker』)',
+    'Dreams (Live feat. Stevie)',
+    'Dreams (Live ft. Stevie)',
+    'Dreams (Live featuring Stevie)',
+    'Dreams (Wembley Live 1985 feat. Stevie)',
+    'Dreams (Remix feat. Stevie Live)',
   ])('song: %s', (title) => {
     expect(findLiveLabel(titled(title))).toBe('title');
   });
@@ -128,6 +141,14 @@ describe('labelled live', () => {
     'Dreams (Live at Peace)',
     'Live at Five',
     'Dreams (Deliverance)',
+    'Who Wants to Live Forever',
+    'Let Me Live',
+    'Live to Tell',
+    'Cover Me In Sunshine',
+    'Live Aid',
+    'Dreams (Live Forever feat. Stevie)',
+    'Dreams (Where Angels Live feat. Stevie)',
+    'Dreams (Live4Ever)',
     '',
   ])('ordinary song: %s', (title) => {
     expect(findLiveLabel(titled(title))).toBeUndefined();
@@ -200,6 +221,7 @@ describe('labelled as a cover', () => {
   test.each([
     'Cover Me',
     'Cover Me Up (Remastered)',
+    'Cover Me In Sunshine',
     'Undercover',
     'Undercover (Remix)',
     'Tribute',
