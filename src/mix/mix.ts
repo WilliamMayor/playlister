@@ -1,6 +1,6 @@
 import type { Song } from '../music/types.ts';
 import { colourAlbums } from '../picks/colours.ts';
-import type { Duplicate } from '../shuffle/duplicates.ts';
+import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
 import { shuffleSongs } from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
@@ -104,11 +104,73 @@ export function crowdedAlbum(mix: Mix): string | undefined {
   );
 }
 
-export function describeRepeat({ song, duplicateOf }: Duplicate): string {
-  const [kept, left] = [duplicateOf.albumTitle, song.albumTitle];
-  const where =
-    kept && left && kept !== left
-      ? `is on both ${kept} and ${left}`
-      : 'was in your picks twice';
-  return `“${song.title}” ${where}. You’ll hear it once.`;
+/**
+ * Why a repeat was left out, and which copy went. It says "more than once", not
+ * "twice", because each copy left out has its own line.
+ */
+export function describeRepeat({ song, duplicateOf: kept }: Duplicate): string {
+  const [why, copy] = explainRepeat(song, kept);
+  return `“${song.title}” ${why}. Left out ${copy}.`;
+}
+
+function explainRepeat(left: Song, kept: Song): [why: string, copy: string] {
+  const picked = 'was in your picks more than once';
+  const album = left.albumTitle;
+  // Such as one labelled "(Remastered)". The lines below give one title for both.
+  if (simplify(left.title) !== simplify(kept.title)) {
+    const on = kept.albumTitle ? ` on ${kept.albumTitle}` : '';
+    return [
+      `is the same song as “${kept.title}”${on}`,
+      album && album !== kept.albumTitle
+        ? `the one on ${album}`
+        : `“${left.title}”`,
+    ];
+  }
+  if (album && kept.albumTitle && album !== kept.albumTitle) {
+    return [
+      `is on both ${kept.albumTitle} and ${album}`,
+      `the one on ${album}`,
+    ];
+  }
+  if (left.albumId && kept.albumId) {
+    if (left.albumId === kept.albumId) {
+      return isSamePlace(left, kept)
+        ? [picked, 'one']
+        : [`is on ${album ?? 'one album'} more than once`, place(left, kept)];
+    }
+    if (album && kept.albumTitle) {
+      return [`is on two albums called ${album}`, place(left, kept)];
+    }
+  }
+  if (!album) return [picked, 'one'];
+  if (!kept.albumTitle) return [picked, `the one on ${album}`];
+  // One name, but no IDs to show whether it is one track or two.
+  return areDifferent(left.trackNumber, kept.trackNumber) ||
+    areDifferent(left.discNumber, kept.discNumber)
+    ? [`is on ${album} more than once`, place(left, kept)]
+    : [picked, 'one'];
+}
+
+/** Where the copy left out is on its album, if that tells it from the other. */
+function place(left: Song, kept: Song): string {
+  if (left.trackNumber === undefined) return 'one';
+  if (areDifferent(left.discNumber, kept.discNumber)) {
+    return `disc ${left.discNumber}, track ${left.trackNumber}`;
+  }
+  return left.trackNumber === kept.trackNumber
+    ? 'one'
+    : `track ${left.trackNumber}`;
+}
+
+function isSamePlace(a: Song, b: Song): boolean {
+  return (
+    a.trackNumber !== undefined &&
+    a.trackNumber === b.trackNumber &&
+    !areDifferent(a.discNumber, b.discNumber)
+  );
+}
+
+/** False if either is missing, as they could be the same. */
+function areDifferent(a: number | undefined, b: number | undefined): boolean {
+  return a !== undefined && b !== undefined && a !== b;
 }

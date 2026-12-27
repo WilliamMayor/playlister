@@ -69,21 +69,146 @@ describe('an album too big to spread out', () => {
 });
 
 describe('a repeat left out', () => {
-  const [first, second] = [on('Hits', '1'), on('Best of', '2')];
-  test('names both albums', () => {
-    expect(describeRepeat({ song: second, duplicateOf: first })).toBe(
-      '“2” is on both Hits and Best of. You’ll hear it once.',
+  const dreams = (id: string, place: Partial<Song> = {}) =>
+    makeSong({ id, title: 'Dreams', ...place });
+  const rumours = { albumId: 'r', albumTitle: 'Rumours' };
+  const hits = { albumId: 'h', albumTitle: 'Hits' };
+
+  test.each<[string, Partial<Song>, Partial<Song>, string]>([
+    [
+      'on two albums',
+      rumours,
+      hits,
+      'is on both Rumours and Hits. Left out the one on Hits.',
+    ],
+    [
+      'on two albums with one name',
+      { ...hits, trackNumber: 3 },
+      { ...hits, albumId: 'h2', trackNumber: 3 },
+      'is on two albums called Hits. Left out one.',
+    ],
+    [
+      'at different places on two albums with one name',
+      { ...hits, trackNumber: 3 },
+      { ...hits, albumId: 'h2', trackNumber: 9 },
+      'is on two albums called Hits. Left out track 9.',
+    ],
+    [
+      'two tracks on one album',
+      { ...hits, trackNumber: 3 },
+      { ...hits, trackNumber: 9 },
+      'is on Hits more than once. Left out track 9.',
+    ],
+    [
+      'two tracks on one album with no ID',
+      { albumTitle: 'Hits', trackNumber: 3 },
+      { albumTitle: 'Hits', trackNumber: 9 },
+      'is on Hits more than once. Left out track 9.',
+    ],
+    [
+      'on two discs of one album',
+      { ...hits, discNumber: 1, trackNumber: 3 },
+      { ...hits, discNumber: 2, trackNumber: 3 },
+      'is on Hits more than once. Left out disc 2, track 3.',
+    ],
+    [
+      'on one album, with no track number for the one left out',
+      { ...hits, trackNumber: 3 },
+      hits,
+      'is on Hits more than once. Left out one.',
+    ],
+    [
+      'on one album with no title',
+      { albumId: 'h', trackNumber: 3 },
+      { albumId: 'h', trackNumber: 9 },
+      'is on one album more than once. Left out track 9.',
+    ],
+    [
+      'one track under two IDs',
+      { ...hits, trackNumber: 3 },
+      { ...hits, trackNumber: 3 },
+      'was in your picks more than once. Left out one.',
+    ],
+    [
+      'perhaps one track, on an album with no ID',
+      { albumTitle: 'Hits' },
+      { albumTitle: 'Hits', trackNumber: 9 },
+      'was in your picks more than once. Left out one.',
+    ],
+    [
+      'kept from an unknown album',
+      {},
+      hits,
+      'was in your picks more than once. Left out the one on Hits.',
+    ],
+    [
+      'left out of an unknown album',
+      rumours,
+      {},
+      'was in your picks more than once. Left out one.',
+    ],
+    [
+      'with no album known',
+      {},
+      {},
+      'was in your picks more than once. Left out one.',
+    ],
+  ])('%s', (_, kept, left, line) => {
+    const duplicate = {
+      song: dreams('left', left),
+      duplicateOf: dreams('kept', kept),
+    };
+    expect(describeRepeat(duplicate)).toBe(`“Dreams” ${line}`);
+  });
+
+  test.each<[string, Partial<Song>, Partial<Song>, string]>([
+    [
+      'on two albums',
+      rumours,
+      hits,
+      'is the same song as “Dreams” on Rumours. Left out the one on Hits.',
+    ],
+    [
+      'on one album',
+      { ...hits, trackNumber: 3 },
+      { ...hits, trackNumber: 9 },
+      'is the same song as “Dreams” on Hits. Left out “Dreams (Remastered)”.',
+    ],
+    [
+      'kept from an unknown album',
+      {},
+      hits,
+      'is the same song as “Dreams”. Left out the one on Hits.',
+    ],
+    [
+      'left out of an unknown album',
+      rumours,
+      {},
+      'is the same song as “Dreams” on Rumours. Left out “Dreams (Remastered)”.',
+    ],
+  ])('names both titles if they differ: %s', (_, kept, left, line) => {
+    const duplicate = {
+      song: dreams('left', { ...left, title: 'Dreams (Remastered)' }),
+      duplicateOf: dreams('kept', kept),
+    };
+    expect(describeRepeat(duplicate)).toBe(`“Dreams (Remastered)” ${line}`);
+  });
+
+  test('ignores case and punctuation when comparing titles', () => {
+    const song = dreams('left', { ...hits, title: 'Don’t Stop' });
+    const duplicateOf = dreams('kept', { ...rumours, title: "Don't stop" });
+    expect(describeRepeat({ song, duplicateOf })).toBe(
+      '“Don’t Stop” is on both Rumours and Hits. Left out the one on Hits.',
     );
   });
-  test.each([
-    ['one album is unknown', { ...second, albumTitle: undefined }],
-    ['both have one name', { ...second, albumTitle: 'Hits' }],
-  ])('says twice when %s', (_, song) => {
-    const { albumTitle, ...rest } = song;
-    const repeat = albumTitle ? { ...rest, albumTitle } : rest;
-    expect(describeRepeat({ song: repeat, duplicateOf: first })).toBe(
-      '“2” was in your picks twice. You’ll hear it once.',
-    );
+
+  test('is the copy that is not in the mix', () => {
+    const picked = [dreams('1', hits), dreams('2', rumours)];
+    const { songs, duplicates } = shuffleMix(picked, createRandom(1));
+    expect(songs.map(({ albumTitle }) => albumTitle)).toEqual(['Hits']);
+    expect(duplicates.map(describeRepeat)).toEqual([
+      '“Dreams” is on both Hits and Rumours. Left out the one on Rumours.',
+    ]);
   });
 });
 
