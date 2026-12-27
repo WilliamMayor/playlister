@@ -16,6 +16,7 @@ import { type Stores, StoresContext, useStore, useStores } from './stores.ts';
 import { AddFailures } from './ui/AddFailures.tsx';
 import { focusHeading } from './ui/focus.ts';
 import { Mark } from './ui/Mark.tsx';
+import { Spoken } from './ui/Spoken.tsx';
 import { Toast } from './ui/Toast.tsx';
 import { PicksPanel, PicksTray } from './ui/YourPicks.tsx';
 
@@ -200,10 +201,10 @@ function useOutsideChanges() {
 }
 
 function Announcer() {
-  const { text } = useStore(useStores().announcement);
+  const message = useStore(useStores().announcement);
   return (
     <p className="vh" role="status">
-      {text}
+      <Spoken message={message} />
     </p>
   );
 }

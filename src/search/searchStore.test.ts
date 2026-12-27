@@ -148,6 +148,15 @@ describe('an older search', () => {
   });
 });
 
+test('says nothing about results that arrive on another screen', async () => {
+  app.store.type('lanterns');
+  app.store.submit();
+  app.store.leave();
+  await app.calls[0]?.reply();
+  expect(app.store.get().results?.term).toBe('lanterns');
+  expect(app.announced).toEqual(['Searching…']);
+});
+
 test('announces what was found', async () => {
   await search('lanterns');
   await last().reply();

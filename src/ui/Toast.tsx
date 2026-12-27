@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useStore, useStores } from '../stores.ts';
 import { focusHeading } from './focus.ts';
+import { Spoken } from './Spoken.tsx';
 
 /** The latest change to her picks. It has no timer, so she can take her time. */
 export function Toast() {
@@ -10,7 +11,7 @@ export function Toast() {
     <div role="status">
       {notice && (
         <div className="toast">
-          <span>{notice.text}</span>
+          <Spoken message={notice} />
           {notice.undo && (
             <button
               type="button"

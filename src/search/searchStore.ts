@@ -113,7 +113,8 @@ export function createSearchStore(
       if (request !== mine) return;
       refusals = 0;
       update({ results: { term, found }, searching: false });
-      announce(describe(term, found));
+      // On another screen it would be out of place.
+      if (entered) announce(describe(term, found));
     } catch (error) {
       if (request !== mine) return;
       update({ searching: false, problem: problemFrom(failureFrom(error)) });
