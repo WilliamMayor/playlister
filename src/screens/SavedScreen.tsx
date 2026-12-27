@@ -88,6 +88,15 @@ export function SavedScreen({ save }: { save: LastSave }) {
         </li>
         <li>
           <div>
+            <strong>Come back for a new order</strong>
+            <p className="muted">
+              When you know this one too well, press Reshuffle beside it in Your
+              playlists. That makes another new playlist.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div>
             <strong>Clear out old ones when you like</strong>
             <p className="muted">
               Every save makes a new playlist. Playlister can’t delete them, so

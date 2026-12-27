@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { Playlist } from '../music/types.ts';
-import type { PlaylistAdd } from '../picks/picksStore.ts';
 import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
 import { PlaylistCover } from '../ui/covers.tsx';
@@ -18,13 +17,17 @@ import { FindTabs } from '../ui/FindTabs.tsx';
 import { belongsAtTop } from '../ui/failureWords.ts';
 import { focusHeading } from '../ui/focus.ts';
 import { PlaylistResult } from '../ui/PlaylistResult.tsx';
+import { ReshuffleResult } from '../ui/ReshuffleResult.tsx';
 import { RowSkeletons } from '../ui/Skeletons.tsx';
 import { useLoad } from '../ui/useLoad.ts';
 import { count } from '../ui/words.ts';
 
 export function PlaylistsScreen() {
-  const { service, picks, announce } = useStores();
+  const { service, picks, mix, reshuffle, announce } = useStores();
   const { playlistAdd } = useStore(picks);
+  const reshuffling = useStore(reshuffle);
+  const { isSaving, name: savingName } = useStore(mix);
+  const savingId = useId();
   const panel = useRef<HTMLElement>(null);
   const load = useCallback(
     (signal: AbortSignal): Promise<readonly Playlist[]> =>
@@ -45,13 +48,15 @@ export function PlaylistsScreen() {
     if (status) announce(status);
   }, [announce, status]);
 
-  function add(playlist: Playlist) {
-    flushSync(() => picks.addPlaylist(playlist));
+  function begin(start: () => void) {
+    flushSync(start);
     // The list may be long, so take her to where the progress is.
     panel.current?.querySelector('button')?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'nearest' });
   }
 
+  const isWaiting =
+    playlistAdd?.state === 'adding' || reshuffling?.state === 'loading';
   const note = failure && <FailureNote failure={failure} onRetry={retry} />;
   const isAtTop = failure && belongsAtTop(failure);
   return (
@@ -61,14 +66,32 @@ export function PlaylistsScreen() {
         Your playlists
       </h1>
       <FindTabs current="playlists" />
-      <p className="text">
-        Add a playlist’s songs to your picks, then shuffle them properly. The
-        original playlist won’t change.
-      </p>
+      <div className="text stack stack--2">
+        <p>
+          <strong>Reshuffle</strong> makes a new mix of just that playlist, in
+          place of your picks. <strong>Add</strong> puts its songs with your
+          picks.
+        </p>
+        <p>Saving always makes a new playlist. The original stays as it is.</p>
+      </div>
       {playlistAdd?.state === 'adding' && (
-        <AddingPanel adding={playlistAdd} panel={panel} />
+        <LoadingPanel
+          verb="Adding"
+          loading={playlistAdd}
+          onStop={picks.stopAddingPlaylist}
+          panel={panel}
+        />
+      )}
+      {reshuffling?.state === 'loading' && (
+        <LoadingPanel
+          verb="Reshuffling"
+          loading={reshuffling}
+          onStop={reshuffle.stop}
+          panel={panel}
+        />
       )}
       <PlaylistResult />
+      <ReshuffleResult />
       {!isAtTop && note}
       {isLoading && (
         <div>
@@ -77,13 +100,25 @@ export function PlaylistsScreen() {
         </div>
       )}
       {playlists?.length === 0 && <NoPlaylists />}
+      {playlists && playlists.length > 0 && isSaving && (
+        <p id={savingId}>
+          You can reshuffle once “{savingName.trim()}” has finished saving.
+        </p>
+      )}
       {playlists && playlists.length > 0 && (
         <ul>
           {playlists.map((playlist) => (
             <PlaylistRow
               playlist={playlist}
-              isWaiting={playlistAdd?.state === 'adding'}
-              onAdd={() => add(playlist)}
+              isWaiting={isWaiting}
+              savingId={isSaving ? savingId : undefined}
+              onReshuffle={() => begin(() => reshuffle.start(playlist))}
+              onAdd={() =>
+                begin(() => {
+                  reshuffle.dismiss();
+                  picks.addPlaylist(playlist);
+                })
+              }
               key={playlist.id}
             />
           ))}
@@ -93,14 +128,15 @@ export function PlaylistsScreen() {
   );
 }
 
-interface AddingPanelProps {
-  adding: Extract<PlaylistAdd, { state: 'adding' }>;
+interface LoadingPanelProps {
+  verb: 'Adding' | 'Reshuffling';
+  loading: { playlist: Playlist; loaded?: number; total?: number | undefined };
+  onStop: () => void;
   panel: RefObject<HTMLElement | null>;
 }
 
-function AddingPanel({ adding, panel }: AddingPanelProps) {
-  const { picks } = useStores();
-  const { playlist, loaded, total } = adding;
+function LoadingPanel({ verb, loading, onStop, panel }: LoadingPanelProps) {
+  const { playlist, loaded, total } = loading;
   const headingId = useId();
   const progressId = useId();
 
@@ -114,7 +150,9 @@ function AddingPanel({ adding, panel }: AddingPanelProps) {
 
   return (
     <section className="panel stack" aria-labelledby={headingId} ref={panel}>
-      <h2 id={headingId}>Adding “{playlist.name}”</h2>
+      <h2 id={headingId}>
+        {verb} “{playlist.name}”
+      </h2>
       {loaded !== undefined && total ? (
         <>
           <label htmlFor={progressId}>
@@ -132,8 +170,8 @@ function AddingPanel({ adding, panel }: AddingPanelProps) {
       <button
         className="btn"
         type="button"
-        aria-label={`Stop adding ${playlist.name}`}
-        onClick={picks.stopAddingPlaylist}
+        aria-label={`Stop ${verb.toLowerCase()} ${playlist.name}`}
+        onClick={onStop}
       >
         Stop
       </button>
@@ -143,27 +181,49 @@ function AddingPanel({ adding, panel }: AddingPanelProps) {
 
 interface PlaylistRowProps {
   playlist: Playlist;
-  /** For a playlist already being added. */
+  /** For a playlist already loading. */
   isWaiting: boolean;
+  /** Set during a save. Names what says why she can't reshuffle yet. */
+  savingId: string | undefined;
+  onReshuffle: () => void;
   onAdd: () => void;
 }
 
-function PlaylistRow({ playlist, isWaiting, onAdd }: PlaylistRowProps) {
+function PlaylistRow({
+  playlist,
+  isWaiting,
+  savingId,
+  onReshuffle,
+  onAdd,
+}: PlaylistRowProps) {
+  const cannotReshuffle = isWaiting || savingId !== undefined;
   return (
-    <li className="row">
+    <li className="row row--playlist">
       <PlaylistCover playlist={playlist} />
       <span className="row__text">
         <span className="name">{playlist.name}</span>
       </span>
-      <button
-        className="btn"
-        type="button"
-        aria-label={`Add ${playlist.name}`}
-        aria-disabled={isWaiting}
-        onClick={() => isWaiting || onAdd()}
-      >
-        Add
-      </button>
+      <div className="btns">
+        <button
+          className="btn"
+          type="button"
+          aria-label={`Reshuffle ${playlist.name}`}
+          aria-disabled={cannotReshuffle}
+          aria-describedby={savingId}
+          onClick={() => cannotReshuffle || onReshuffle()}
+        >
+          Reshuffle
+        </button>
+        <button
+          className="btn"
+          type="button"
+          aria-label={`Add ${playlist.name}`}
+          aria-disabled={isWaiting}
+          onClick={() => isWaiting || onAdd()}
+        >
+          Add
+        </button>
+      </div>
     </li>
   );
 }

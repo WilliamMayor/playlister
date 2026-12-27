@@ -25,9 +25,7 @@ test.describe('in the demo', () => {
 
   test('adding a playlist, then the same one again', async ({ page }) => {
     await expect(page).toHaveTitle('Your playlists – Playlister');
-    await expect(
-      page.getByText('The original playlist won’t change.'),
-    ).toBeVisible();
+    await expect(page.getByText('The original stays as it is.')).toBeVisible();
     await button(page, 'Add Quiet Sunday').click();
 
     await expect(

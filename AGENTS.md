@@ -32,7 +32,7 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
-| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks have changed |
+| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks |
 | `src/search/searchStore.ts` | When to search, retry or wait |
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |
