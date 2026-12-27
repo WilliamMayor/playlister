@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { MusicService } from './music/service.ts';
-import type { Album, Artist } from './music/types.ts';
+import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
 import { createRouter, type Router } from './router.ts';
 import { createSearchStore, type SearchStore } from './search/searchStore.ts';
@@ -24,6 +24,14 @@ export interface Stores {
    * without an entry here an artist or album can't be shown.
    */
   opened: { artists: Map<string, Artist>; albums: Map<string, Album> };
+  /**
+   * What those screens loaded, by the same IDs. Going back draws it at once, so
+   * the page is tall enough to return to her place.
+   */
+  loaded: {
+    artistAlbums: Map<string, readonly Album[]>;
+    albumSongs: Map<string, readonly Song[]>;
+  };
 }
 
 export function createStores(service: MusicService): Stores {
@@ -42,6 +50,7 @@ export function createStores(service: MusicService): Stores {
       onSettle: (term) => router.replace({ screen: 'search', term }),
     }),
     opened: { artists: new Map(), albums: new Map() },
+    loaded: { artistAlbums: new Map(), albumSongs: new Map() },
   };
 }
 

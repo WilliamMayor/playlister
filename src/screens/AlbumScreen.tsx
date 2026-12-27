@@ -14,16 +14,20 @@ import { useLoad } from '../ui/useLoad.ts';
 import { count } from '../ui/words.ts';
 
 export function AlbumScreen({ album }: { album: Album }) {
-  const { service, picks, announce } = useStores();
+  const { service, picks, loaded, announce } = useStores();
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal): Promise<readonly Song[]> => {
       const songs = await service.getAlbumSongs(album.id, { signal });
       if (songs.length > 0) picks.learnAlbum(album, songs);
       return withAlbum(album, songs);
     },
     [service, picks, album],
   );
-  const { data: songs, failure, retry } = useLoad(load);
+  const {
+    data: songs,
+    failure,
+    retry,
+  } = useLoad(load, loaded.albumSongs, album.id);
 
   const isLoading = !songs && !failure;
   const status = isLoading
