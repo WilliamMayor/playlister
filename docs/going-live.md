@@ -172,7 +172,7 @@ Git ignores `.env.local`, so it won't be published. Delete it to go back to demo
 
 Without the Apple settings, **Deploy** fails and publishes nothing. That is deliberate:
 
-- The demo shows album art from Apple's iTunes Search API. [Apple's terms](https://performance-partners.apple.com/search-api) allow that art only for promoting its store, beside a store badge, which the demo doesn't have. A public demo probably breaks them. Running it on your own computer isn't the concern.
+- The demo uses Apple's iTunes Search API, and [Apple's terms](https://performance-partners.apple.com/search-api) allow album art and previews only for promoting its store. The demo uses neither, but the terms don't say whether song and album details count too. Check them before making the demo public. Running it on your own computer isn't the concern.
 - If the settings ever go missing, you get an email instead of a site that quietly stops working.
 
 Whether to publish it is your decision, tracked in Kando task #7eb. If you decide to, add a repository variable called `PUBLISH_DEMO` with the value `true`, make sure the three Apple settings are gone, and run **Deploy**. Delete `PUBLISH_DEMO` when you add the Apple settings, or losing them later would put the demo back without a warning.
