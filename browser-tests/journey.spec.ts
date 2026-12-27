@@ -1,7 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, tabTo } from './accessibility.ts';
-import { mockItunes, usualReply } from './mockItunes.ts';
-import { startInDemo } from './startInDemo.ts';
+import { mockApple, type Resource, startSignedIn } from './mockApple.ts';
 
 const sizes = {
   'small-phone': { width: 320, height: 568 },
@@ -53,7 +52,7 @@ const titles: Record<string, string[]> = {
     'Lantern Song',
     'Postcards',
   ],
-  // The songs in the example playlists.
+  // The songs in her playlists.
   Postcards: [
     'Slow Coffee',
     'Second Post',
@@ -68,16 +67,10 @@ const titles: Record<string, string[]> = {
   ],
 };
 
-interface Item {
-  trackName?: string;
-  collectionName?: string;
-  trackNumber?: number;
-}
-
-function named(item: Item): Item {
-  const title =
-    titles[item.collectionName ?? '']?.[(item.trackNumber ?? 0) - 1];
-  return item.trackName && title ? { ...item, trackName: title } : item;
+function named({ attributes }: Resource) {
+  const { albumName = '', trackNumber = 0 } = attributes;
+  const name = titles[albumName]?.[trackNumber - 1];
+  return name ? { name } : {};
 }
 
 const button = (page: Page, name: string) =>
@@ -94,12 +87,12 @@ for (const [size, viewport] of Object.entries(sizes)) {
     test.describe(`${size}, ${colorScheme}`, () => {
       test.use({ viewport, colorScheme });
 
-      test('the whole demo by keyboard alone, with no faults on any screen', async ({
+      test('the whole journey by keyboard alone, with no faults on any screen', async ({
         page,
       }) => {
         test.setTimeout(120_000);
-        const itunes = await mockItunes(page);
-        itunes.override = (url) => usualReply(url).map((item) => named(item));
+        const apple = await mockApple(page);
+        apple.edit = named;
 
         let step = 0;
         const check = async (screen: string) => {
@@ -125,13 +118,9 @@ for (const [size, viewport] of Object.entries(sizes)) {
         ).toBeVisible();
         await check('welcome');
 
-        await press('Try the demo');
+        await expect(button(page, 'Sign in to Apple Music')).toBeVisible();
+        await press('Sign in to Apple Music');
         await expect(heading(page, 'What do you want to hear?')).toBeVisible();
-        const demoBar = await page
-          .getByRole('region', { name: 'Demo' })
-          .boundingBox();
-        // One line, except on the narrowest phones.
-        if (size !== 'small-phone') expect(demoBar?.height).toBeLessThan(45);
         await check('find');
 
         await tabTo(page, page.getByRole('searchbox'));
@@ -177,8 +166,8 @@ for (const [size, viewport] of Object.entries(sizes)) {
         await check('shuffle');
         await press('Shuffle again');
         await press('Save playlist');
-        await expect(heading(page, 'That’s the end of the demo')).toBeVisible();
-        await check('end');
+        await expect(heading(page, 'When you play it')).toBeVisible();
+        await check('saved');
         await press('Start a new mix');
         await expect(button(page, 'Undo')).toBeVisible();
         await check('new-mix');
@@ -191,17 +180,17 @@ test('nothing keeps moving for someone who prefers less motion', async ({
   page,
 }) => {
   const moving = () => page.evaluate(() => document.getAnimations().length);
-  const itunes = await mockItunes(page);
-  await startInDemo(page);
-  itunes.override = () => new Promise(() => {});
+  const apple = await mockApple(page);
+  await startSignedIn(page);
+  apple.override = () => new Promise(() => {});
   await page.goto('./#search/lanterns');
   await expect(page.locator('.skel').first()).toBeVisible();
   expect(await moving()).toBeGreaterThan(0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await moving()).toBe(0);
 
-  itunes.override = (url) =>
-    url.pathname === '/lookup' ? new Promise(() => {}) : undefined;
+  apple.override = (url) =>
+    url.pathname.endsWith('/tracks') ? new Promise(() => {}) : undefined;
   await page.reload();
   await button(page, 'Add all 6 songs on Night Bus').click();
   await expect(button(page, 'Stop adding Night Bus')).toBeVisible();
@@ -218,10 +207,10 @@ test('a message that arrives late does not cover the focused control', async ({
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const itunes = await mockItunes(page);
-  itunes.override = (url) =>
-    url.pathname === '/lookup' ? held.then(() => usualReply(url)) : undefined;
-  await startInDemo(page);
+  const apple = await mockApple(page);
+  apple.override = (url) =>
+    url.pathname.endsWith('/tracks') ? held.then(() => undefined) : undefined;
+  await startSignedIn(page);
   await page.goto('./#search/lanterns');
   const add = button(page, 'Add all 6 songs on Night Bus');
   await tabTo(page, add);
@@ -249,10 +238,10 @@ test('a message that arrives late does not pull her back to a box she tapped', a
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const itunes = await mockItunes(page);
-  itunes.override = (url) =>
-    url.pathname === '/lookup' ? held.then(() => usualReply(url)) : undefined;
-  await startInDemo(page);
+  const apple = await mockApple(page);
+  apple.override = (url) =>
+    url.pathname.endsWith('/tracks') ? held.then(() => undefined) : undefined;
+  await startSignedIn(page);
   await page.goto('./#search/lanterns');
   await button(page, 'Add all 6 songs on Night Bus').click();
   // Browsers match :focus-visible on a text box however it was focused.
@@ -271,8 +260,8 @@ test('on a wide window, Save stays in view beside several messages', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
-  await mockItunes(page);
-  await startInDemo(page);
+  await mockApple(page);
+  await startSignedIn(page);
   await page.goto('./#search/lanterns');
   await button(page, 'Add all 8 songs on Harbour Lights').click();
   await button(page, 'Show all songs').click();
@@ -280,7 +269,7 @@ test('on a wide window, Save stays in view beside several messages', async ({
   await button(page, 'Shuffle 9 songs').click();
   await expect(heading(page, 'Mostly one album')).toBeVisible();
   await page.evaluate(() => {
-    const key = 'playlister:mix:demo';
+    const key = 'playlister:mix:apple';
     const failure = {
       kind: 'partial-save',
       name: 'For the car',

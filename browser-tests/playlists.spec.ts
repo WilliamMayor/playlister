@@ -1,7 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
-import { type MockItunes, mockItunes } from './mockItunes.ts';
-import { startInDemo } from './startInDemo.ts';
+import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
@@ -12,11 +11,11 @@ const panel = (page: Page) =>
 /** What screen readers were last told, apart from the Undo message. */
 const announcement = (page: Page) => page.locator('p[role=status]');
 
-test.describe('in the demo', () => {
-  let itunes: MockItunes;
+test.describe('adding a playlist', () => {
+  let apple: MockApple;
   test.beforeEach(async ({ page }) => {
-    itunes = await mockItunes(page);
-    await startInDemo(page);
+    apple = await mockApple(page);
+    await startSignedIn(page);
     await page.goto('./');
     await page
       .getByRole('link', { name: 'Your playlists', exact: true })
@@ -35,7 +34,7 @@ test.describe('in the demo', () => {
       name: 'Songs that can’t be used',
     });
     await expect(unusable.getByRole('listitem')).toHaveText([
-      'Rainy Window (Home Demo)The Made-Up Band',
+      'Rainy WindowThe Made-Up Band',
     ]);
     await expect(panel(page).getByText('Playlist · 7 songs')).toBeVisible();
     await expect(announcement(page)).toHaveText(
@@ -67,7 +66,7 @@ test.describe('in the demo', () => {
   });
 
   test('offline, then trying again', async ({ page }) => {
-    itunes.override = () => 'offline';
+    apple.override = () => 'offline';
     await button(page, 'Add Quiet Sunday').click();
     await expect(page.getByRole('alert')).toContainText(
       '“Quiet Sunday” wasn’t added',
@@ -75,7 +74,7 @@ test.describe('in the demo', () => {
     await expect(page.getByRole('alert')).toContainText(
       'Your picks haven’t changed.',
     );
-    itunes.override = undefined;
+    apple.override = undefined;
     await button(page, 'Try again').click();
     await expect(
       heading(page, 'Added 7 songs from “Quiet Sunday”'),
@@ -87,11 +86,7 @@ test.describe('in the demo', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    itunes.override = () => 'offline';
-    await page.route('https://itunes.apple.com/lookup**', async (route) => {
-      await held;
-      await route.fallback();
-    });
+    apple.override = () => held.then(() => 'offline');
     await button(page, 'Add Quiet Sunday').click();
     await expect(heading(page, 'Adding “Quiet Sunday”')).toBeVisible();
     await page.getByRole('link', { name: 'Search', exact: true }).click();
@@ -105,8 +100,8 @@ test.describe('in the demo', () => {
 
 test.describe('accessibility', () => {
   test.beforeEach(async ({ page }) => {
-    await mockItunes(page);
-    await startInDemo(page);
+    await mockApple(page);
+    await startSignedIn(page);
   });
 
   for (const [name, viewport] of Object.entries(sizes)) {

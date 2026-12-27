@@ -1,7 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
-import { mockItunes, usualReply } from './mockItunes.ts';
-import { startInDemo } from './startInDemo.ts';
+import {
+  holdSave,
+  type MockApple,
+  mockApple,
+  startSignedIn,
+} from './mockApple.ts';
 
 const NIGHT = 'Night Bus: Live at the Pier';
 /** Among ordinary songs, two that only sound like what she leaves out. */
@@ -12,21 +16,15 @@ const titles: Record<string, string> = {
   'Harbour Lights 4': 'Gulls (Karaoke Version)',
 };
 
+let apple: MockApple;
+
 test.beforeEach(async ({ page }) => {
-  const itunes = await mockItunes(page);
-  itunes.override = (url) =>
-    usualReply(url).map((item) => {
-      const { trackName = '', collectionName } = item as {
-        trackName?: string;
-        collectionName?: string;
-      };
-      return {
-        ...item,
-        ...(trackName && { trackName: titles[trackName] ?? trackName }),
-        ...(collectionName === 'Night Bus' && { collectionName: NIGHT }),
-      };
-    });
-  await startInDemo(page);
+  apple = await mockApple(page);
+  apple.edit = ({ attributes: { name, albumName } }) => ({
+    name: name === 'Night Bus' ? NIGHT : (titles[name] ?? name),
+    ...(albumName === 'Night Bus' && { albumName: NIGHT }),
+  });
+  await startSignedIn(page);
 });
 
 const button = (page: Page, name: string) =>
@@ -92,14 +90,15 @@ test('live recordings and covers are left out, listed and brought back', async (
     '“Gulls (Karaoke Version)” is labelled as karaoke in its title.',
   );
   const kept = await order(page);
-  expect([...kept].sort()).toEqual([
-    'Cover Me',
-    'Harbour Lights 5',
-    'Harbour Lights 6',
-    'Harbour Lights 7',
-    'Harbour Lights 8',
-    'Live Forever',
-  ]);
+  const ids: Record<string, string> = {
+    'Live Forever': '101',
+    'Cover Me': '102',
+    'Harbour Lights 5': '105',
+    'Harbour Lights 6': '106',
+    'Harbour Lights 7': '107',
+    'Harbour Lights 8': '108',
+  };
+  expect([...kept].sort()).toEqual(Object.keys(ids).sort());
 
   await page.reload();
   await expect(box(page, 'Live recordings')).toBeChecked();
@@ -107,13 +106,10 @@ test('live recordings and covers are left out, listed and brought back', async (
   expect(await order(page)).toEqual(kept);
 
   await button(page, 'Save playlist').click();
-  await expect(heading(page)).toHaveText('That’s the end of the demo');
-  const saved = await page.evaluate(() =>
-    JSON.parse(localStorage['playlister:mix:demo']).lastSave.songs.map(
-      ({ title }: { title: string }) => title,
-    ),
-  );
-  expect(saved).toEqual(kept);
+  await expect(heading(page)).toContainText('is saved');
+  expect(apple.created.map(({ songIds }) => songIds)).toEqual([
+    kept.map((title) => ids[title]),
+  ]);
   await page.goBack();
 
   await box(page, 'Live recordings').uncheck();
@@ -154,6 +150,7 @@ test('the choices outlast starting a new mix', async ({ page }) => {
 
 test('neither can be changed while saving', async ({ page }) => {
   await openShuffle(page);
+  await holdSave(page);
   await button(page, 'Save playlist').click();
   const live = box(page, 'Live recordings');
   await expect(live).toHaveAttribute('aria-disabled', 'true');

@@ -1,7 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { type MockApple, mockApple } from './mockApple.ts';
-
-// This build has a made-up Apple token, and Apple is mocked.
+import { holdSave, type MockApple, mockApple } from './mockApple.ts';
 
 let apple: MockApple;
 
@@ -96,19 +94,6 @@ test('a lost reply sends her to look, and is remembered', async ({ page }) => {
   await button(page, 'Shuffle again').click();
   await expect(nameBox(page)).toHaveValue(`${name} 2`);
 });
-
-/** Holds back the reply to a save until the returned function is called. */
-async function holdSave(page: Page) {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route('https://api.music.apple.com/v1/me/**', async (route) => {
-    if (route.request().method() === 'POST') await held;
-    await route.fallback();
-  });
-  return release;
-}
 
 test('closing the page during a save is noticed next time', async ({
   page,

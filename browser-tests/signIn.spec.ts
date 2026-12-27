@@ -3,8 +3,6 @@ import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import { type MockApple, mockApple } from './mockApple.ts';
 import { mockItunes } from './mockItunes.ts';
 
-// This build has a made-up Apple token, and Apple is mocked.
-
 let apple: MockApple;
 
 test.beforeEach(async ({ page }) => {
