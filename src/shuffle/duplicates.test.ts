@@ -36,6 +36,28 @@ describe('removeDuplicates', () => {
     );
   });
 
+  it('matches songs linked only by another copy, in whatever order', () => {
+    const a = makeSong({ id: 'a', title: 'Song', isrc: 'ONE' });
+    const b = makeSong({ id: 'b', title: 'Song (Film)', isrc: 'ONE' });
+    const c = makeSong({ id: 'c', title: 'Song (Film)', isrc: 'TWO' });
+    for (const [first, second, third] of [
+      [a, b, c],
+      [a, c, b],
+      [b, a, c],
+      [b, c, a],
+      [c, a, b],
+      [c, b, a],
+    ] as const) {
+      expect(removeDuplicates([first, second, third])).toEqual({
+        songs: [first],
+        duplicates: [
+          { song: second, duplicateOf: first },
+          { song: third, duplicateOf: first },
+        ],
+      });
+    }
+  });
+
   it('keeps the same title by another artist', () => {
     expect(areDuplicates({ artist: 'One' }, { artist: 'Two' })).toBe(false);
   });
@@ -57,6 +79,13 @@ describe('removeDuplicates', () => {
     'Song [50th Anniversary Remaster]',
     'Song - Mono / Remastered',
     'Song (Digitally Remastered)',
+    'Song (24-Bit Remaster)',
+    'Song (24bit Digitally Remastered)',
+    'Song (Remastered Album Version)',
+    'Song (Remastered LP Version)',
+    'Song (Re-mastered)',
+    'Song - 2009 Re-Master',
+    'Song (New Remaster)',
   ])('matches a remaster: %s', (title) => {
     expect(areDuplicates({ title: 'Song' }, { title })).toBe(true);
   });
@@ -71,6 +100,8 @@ describe('removeDuplicates', () => {
     'Song - 2011 Remix',
     'Song (Someone Remix) [Remastered]',
     'Song (Acoustic)',
+    'Song (Album Version)',
+    'Song (New Version)',
     'Song (Demo)',
     'Song, Pt. 2',
     'Remastered Song',

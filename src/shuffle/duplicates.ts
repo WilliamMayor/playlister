@@ -14,18 +14,27 @@ export interface DistinctSongs {
 
 /**
  * Keeps the first copy of each recording. Songs match if they share an ISRC, or
- * a title and artist once remaster labels are ignored.
+ * a title and artist once remaster labels are ignored. Two songs that each match
+ * a third count as copies too, so the order they were added in doesn't matter.
  */
 export function removeDuplicates(songs: readonly Song[]): DistinctSongs {
-  const kept = new Map<string, Song>();
+  const keyed = songs.map((song) => ({ song, keys: getKeys(song) }));
+  /** Each key, with every key that means the same recording. */
+  const linked = new Map<string, ReadonlySet<string>>();
+  for (const { keys } of keyed) {
+    const all = new Set(keys.flatMap((key) => [...(linked.get(key) ?? [key])]));
+    for (const key of all) linked.set(key, all);
+  }
+
+  const kept = new Map<ReadonlySet<string>, Song>();
   const result: DistinctSongs = { songs: [], duplicates: [] };
-  for (const song of songs) {
-    const keys = getKeys(song);
-    const match = keys.map((key) => kept.get(key)).find(Boolean);
+  for (const { song, keys } of keyed) {
+    const recording = keys[0] === undefined ? undefined : linked.get(keys[0]);
+    const match = recording && kept.get(recording);
     if (match) {
       result.duplicates.push({ song, duplicateOf: match });
     } else {
-      for (const key of keys) kept.set(key, song);
+      if (recording) kept.set(recording, song);
       result.songs.push(song);
     }
   }
@@ -42,7 +51,7 @@ function getKeys({ isrc, title, artist }: Song): string[] {
 }
 
 /** Ignores case, accents and punctuation, which vary between releases. */
-function simplify(text: string): string {
+export function simplify(text: string): string {
   const lower = text.trim().toLowerCase();
   const simple = lower
     .normalize('NFKD')
@@ -72,11 +81,15 @@ function withoutRemasterLabels(title: string): string {
  * "2011 Remix" still count as different versions.
  */
 function isRemasterLabel(label: string): boolean {
-  const words = label.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words =
+    label
+      .toLowerCase()
+      .replace(/\bre-master/g, 'remaster')
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
   return (
     words.some((word) => /^remaster(ed)?$/.test(word)) &&
     words.every((word) =>
-      /^(remaster(ed)?|digital(ly)?|version|edition|anniversary|mono|stereo|\d+(st|nd|rd|th)?)$/.test(
+      /^(remaster(ed)?|digital(ly)?|new|album|lp|version|edition|anniversary|mono|stereo|bit|\d+(st|nd|rd|th|bit)?)$/.test(
         word,
       ),
     )
