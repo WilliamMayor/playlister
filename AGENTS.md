@@ -31,9 +31,11 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/demo/` | Demo service. A placeholder until #mx7 |
 | `src/music/apple/` | Apple Music service. A placeholder until #j4q |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
-| `src/shuffle/` | The shuffle, a pure module (#rzj creates it) |
+| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
+| `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
+| `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |
 
 Unit tests sit beside the code as `name.test.ts`.
 
@@ -56,6 +58,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 
 - Never commit, print or paste a private key or a token. Git ignores `*.p8` and `.env*`; keep it that way.
 - The build reads the signed developer token from `VITE_APPLE_MUSIC_TOKEN`. Anything named `VITE_*` ends up in the public page, so the private key must never be in one.
+- Only the `token` job in `deploy.yml` may use the private key. Keep `npm ci` and other third-party code out of that job, and never use `pull_request_target`.
 
 ## Review, merge and hand on
 
