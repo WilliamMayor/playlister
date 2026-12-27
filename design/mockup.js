@@ -302,6 +302,13 @@ const S = {
         `${note('Playlister can’t reach Apple Music', 'This is a problem with the site, not with your account. Your picks are safe. Please tell the person who runs Playlister.', btn('Try again'))}${field('')}`,
       ),
   ],
+  'went-wrong': [
+    'Find: something else failed',
+    () =>
+      find(
+        `${note('Something went wrong', 'Your picks are safe. Try again in a moment.', btn('Try again'))}${field('')}`,
+      ),
+  ],
   artist: [
     'Artist',
     () =>
@@ -338,6 +345,13 @@ const S = {
     () =>
       find(
         `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('Added 209 songs from “Road trip”', '2 were already in your picks. 3 can’t be used because they’re no longer on Apple Music:', '', false)}<ul>${['Slow Weather (Demo)', 'Postcards (Live 2011)', 'Untitled 4'].map((t) => `<li class="row"><span class="row__text"><span class="name">${t}</span><span class="sub">No longer available</span></span></li>`).join('')}</ul>`,
+      ),
+  ],
+  'playlist-empty': [
+    'Your playlists: an empty one',
+    () =>
+      find(
+        `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('Nothing to add', '“Road trip” has no songs in it.', '', false)}`,
       ),
   ],
   'playlists-none': [
