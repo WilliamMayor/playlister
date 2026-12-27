@@ -41,12 +41,15 @@ function Shell() {
   const { service, picks } = useStores();
   const visit = useVisit();
   const { entered } = useStore(visit);
-  const { signOut, signOutProblem } = useSignOut();
   const { items } = useStore(picks).picks;
   const screen = useScreen();
   useOutsideChanges();
 
   const { route, title } = screen;
+  const id = 'id' in route ? route.id : '';
+  const screenKey = `${service.mode} ${route.screen} ${id}`;
+  useScreenChange(screenKey, title);
+  const { signOut, signOutProblem } = useSignOut(screenKey);
   const isPicks = route.screen === 'picks';
   const hasPanel = entered && !isPicks && route.screen !== 'shuffle';
   const hasTray = (hasPanel || isPicks) && items.length > 0;
@@ -57,8 +60,6 @@ function Shell() {
       {screen.content}
     </>
   );
-  const id = 'id' in route ? route.id : '';
-  useScreenChange(`${service.mode} ${route.screen} ${id}`, title);
 
   return (
     <div
@@ -121,10 +122,16 @@ function Shell() {
   );
 }
 
-function useSignOut() {
+function useSignOut(screenKey: string) {
   const { service } = useStores();
   const { leave } = useVisit();
   const [failure, setFailure] = useState<MusicFailure>();
+  const [shownOn, setShownOn] = useState(screenKey);
+  if (shownOn !== screenKey) {
+    // On another screen, its "Try again" would seem to be about that screen.
+    setShownOn(screenKey);
+    setFailure(undefined);
+  }
   const signOut = () => {
     service.signOut().then(
       () => {
@@ -136,7 +143,11 @@ function useSignOut() {
     );
   };
   const signOutProblem = failure && (
-    <FailureNote failure={failure} onRetry={signOut} />
+    <FailureNote
+      failure={failure}
+      onRetry={signOut}
+      body="You’re still signed in. Try signing out again."
+    />
   );
   return { signOut, signOutProblem };
 }

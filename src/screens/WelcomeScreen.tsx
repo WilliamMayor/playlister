@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { MusicFailure } from '../music/errors.ts';
 import type { Song } from '../music/types.ts';
 import { colourPicks } from '../picks/colours.ts';
@@ -19,16 +19,18 @@ export function WelcomeScreen() {
     service.getSignInState,
   );
   const [failure, setFailure] = useState<MusicFailure>();
+  // The message is above the button. An effect, because she may be in the demo
+  // by the time a sign-in fails.
+  useEffect(() => {
+    if (failure) scrollTo(0, 0);
+  }, [failure]);
 
   // Nothing may come before signIn(), or the browser may block Apple's window.
   // If it is blocked, this never settles, so the button must keep working.
   const signIn = () => {
     const attempt = service.signIn();
     setFailure(undefined);
-    attempt.catch((error) => {
-      setFailure(failureFrom(error));
-      scrollTo(0, 0); // The message is above the button.
-    });
+    attempt.catch((error) => setFailure(failureFrom(error)));
   };
 
   return (

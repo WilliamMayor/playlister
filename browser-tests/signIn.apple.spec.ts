@@ -173,12 +173,58 @@ test('a failed sign-out does not look signed out', async ({ page }) => {
   await signIn(page);
   apple.signOutWorks = false;
   await button(page, 'Sign out').click();
-  await expect(page.getByRole('alert')).toContainText('Something went wrong');
+  await expect(page.getByRole('alert')).toContainText(
+    'You’re still signed in. Try signing out again.',
+  );
   apple.signOutWorks = true;
   await button(page, 'Try again').click();
   await expect(signInButton(page)).toBeVisible();
   await page.reload();
   await expect(signInButton(page)).toBeVisible();
+});
+
+test('a failed sign-out is not mentioned on the next screen', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.getByRole('searchbox').fill('real');
+  apple.signOutWorks = false;
+  await button(page, 'Sign out').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('link', { name: 'Real Album' }).click();
+  await expect(page).toHaveTitle('Real Album – Playlister');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a sign-in that fails once she is in the demo leaves her place alone', async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('https://api.music.apple.com/v1/me/**', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  apple.personalStatus = 401;
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.goto('./');
+  const asked = page.waitForRequest('https://api.music.apple.com/v1/me/**');
+  await signInButton(page).click();
+  await asked;
+  await button(page, 'Try the demo').click();
+  await page.getByRole('searchbox').fill('lanterns');
+  await expect(button(page, 'Add all 6 songs on Night Bus')).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 200));
+
+  release();
+  // A refused account is signed out again just before the sign-in fails.
+  await page.waitForFunction(
+    () => localStorage.getItem('mock-musickit-user') === null,
+  );
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => scrollY)).toBe(200);
 });
 
 test('no subscription is explained, and another account can be used', async ({
