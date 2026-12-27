@@ -178,3 +178,20 @@ test('a save left behind by signing out leaves her newer mix alone', async ({
   expect(await orderShown(page)).toEqual(newer);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('a new mix cannot be started while another save is running', async ({
+  page,
+}) => {
+  await button(page, 'Save playlist').click();
+  await expect(heading(page)).toContainText('is saved');
+  await button(page, 'Shuffle these again').click();
+  await expect(heading(page)).toHaveText('Here’s your mix');
+  const release = await holdSave(page);
+  await button(page, 'Save playlist').click();
+  await expect(button(page, 'Saving…')).toBeVisible();
+  await page.goBack();
+  await expect(heading(page)).toContainText('is saved');
+  await expect(button(page, 'Start a new mix')).toHaveCount(0);
+  release();
+  await expect(button(page, 'Start a new mix')).toBeVisible();
+});

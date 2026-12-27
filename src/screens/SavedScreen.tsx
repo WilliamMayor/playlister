@@ -1,17 +1,20 @@
 import { mixHues } from '../mix/mix.ts';
 import type { LastSave } from '../mix/mixStore.ts';
-import { useStores } from '../stores.ts';
+import { useStore, useStores } from '../stores.ts';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
 import { count } from '../ui/words.ts';
 import { useVisit } from '../visit.ts';
 
 export function SavedScreen({ save }: { save: LastSave }) {
-  const { router, mix } = useStores();
+  const { router, mix, picks } = useStores();
+  // Another save can be running if she came back here from Shuffle.
+  const { isSaving } = useStore(mix);
+  const hasPicks = useStore(picks).picks.items.length > 0;
   const { leave } = useVisit();
   const hues = mixHues(save);
   const strip = <MixStrip hues={save.songs.map(({ id }) => hues.get(id))} />;
-  const startOver = (
+  const startOver = !isSaving && (
     <button
       className="btn btn--primary"
       type="button"
@@ -95,16 +98,18 @@ export function SavedScreen({ save }: { save: LastSave }) {
       </ol>
       <div className="btns">
         {startOver}
-        <button
-          className="btn"
-          type="button"
-          onClick={() => {
-            mix.shuffle();
-            router.go({ screen: 'shuffle' });
-          }}
-        >
-          Shuffle these again
-        </button>
+        {hasPicks && (
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              mix.shuffle();
+              router.go({ screen: 'shuffle' });
+            }}
+          >
+            Shuffle these again
+          </button>
+        )}
       </div>
     </div>
   );

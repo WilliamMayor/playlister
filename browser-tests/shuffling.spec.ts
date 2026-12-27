@@ -234,6 +234,22 @@ test('starting a new mix can be undone', async ({ page }) => {
   await expect(button(page, 'Shuffle 15 songs')).toBeVisible();
 });
 
+test('Saved offers another shuffle only while she has picks', async ({
+  page,
+}) => {
+  await pickTwoAlbums(page);
+  await button(page, 'Save playlist').click();
+  await expect(heading(page)).toHaveText('That’s the end of the demo');
+  const save = await lastSave(page);
+  await reopenWith(page, { lastSave: { ...save, simulated: false } });
+  await expect(button(page, 'Shuffle these again')).toBeVisible();
+  await page.goto('./#search');
+  await button(page, 'Clear all').click();
+  await page.goBack();
+  await expect(heading(page)).toContainText('is saved');
+  await expect(button(page, 'Shuffle these again')).toHaveCount(0);
+});
+
 test('the demo can be left from its last screen', async ({ page }) => {
   await pickTwoAlbums(page);
   await button(page, 'Save playlist').click();
