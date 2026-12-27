@@ -96,7 +96,7 @@ const VERSION_WORDS = new Set(
   bootleg`.split(/\s+/),
 );
 const LIVE_PHRASE =
-  /\b(ao vivo|en vivo|en directo|recorded live|live (lounge|sessions?|versions?|recordings?|performances?|concerts?|broadcasts?|albums?))\b/;
+  /\b(ao vivo|en vivo|en directo|recorded live|live(19|20)\d\d|live (aid|lounge|sessions?|versions?|recordings?|performances?|concerts?|broadcasts?|albums?))\b/;
 /** "Live at Leeds", but not "The World We Live in Now" or "Live in the Moment". */
 const LIVE_SOMEWHERE =
   /(?<!\b(i|we|you|they|people|who|to|can|cant|dont|could|would|will|must|ill|well|let|long) )\blive ((at|from) (?!(me|my|you|your|our|us|peace|day)\b)|(in|on) (?!(me|my|you|your|our|us|love|peace|harmony|fear|sin|forever|and|day|the (moment|now|past|present|future|dark|light|sun|sunshine))\b)|with (?!(me|my|you|your|our|us|it|this|that|myself|yourself|a|or|and|out|love|fear)\b))/;
@@ -108,6 +108,8 @@ const BEING_ALIVE =
   /\b(where|how)\b|\blet \w+$|\b(i|we|you|they|he|she|it|me|us|him|her|them|people|who|to|can|cant|dont|could|would|will|must|may|might|shall|should|ill|well|youll|theyll|gonna|wanna|let|long|and|or|not|never|always|still|love|laugh|learn|die|pray)$/;
 /** One part of a saying, such as "Live, Laugh, Love". */
 const MOTTO = /^((and|love|laugh|learn|die|dream|pray|let live)( |$))+$/;
+/** Comes before the names of guests. */
+const GUESTS = /^(feat|ft|featuring)$/;
 
 function saysLive(words: string): boolean {
   if (
@@ -121,9 +123,13 @@ function saysLive(words: string): boolean {
   const all = words.split(' ');
   const at = all.lastIndexOf('live');
   const before = all.slice(0, at);
+  const after = all.slice(at + 1);
+  // Guests say nothing about the recording, as in "Live feat. Stevie".
+  const guestsAt = after.findIndex((word) => GUESTS.test(word));
+  const version = guestsAt < 0 ? after : after.slice(0, guestsAt);
   return (
     at >= 0 &&
-    all.slice(at + 1).every(isVersionWord) &&
+    version.every(isVersionWord) &&
     (before.every(isVersionWord) || !BEING_ALIVE.test(before.join(' ')))
   );
 }
