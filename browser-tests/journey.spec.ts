@@ -241,6 +241,32 @@ test('a message that arrives late does not cover the focused control', async ({
   expect(control.y + control.height).toBeLessThanOrEqual(message.y);
 });
 
+test('a message that arrives late does not pull her back to a box she tapped', async ({
+  page,
+}) => {
+  await page.setViewportSize(sizes.phone);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const itunes = await mockItunes(page);
+  itunes.override = (url) =>
+    url.pathname === '/lookup' ? held.then(() => usualReply(url)) : undefined;
+  await startInDemo(page);
+  await page.goto('./#search/lanterns');
+  await button(page, 'Add all 6 songs on Night Bus').click();
+  // Browsers match :focus-visible on a text box however it was focused.
+  const box = page.getByRole('searchbox');
+  await box.click();
+  await page.mouse.wheel(0, 500);
+  await expect(box).not.toBeInViewport();
+  await expect(box).toBeFocused();
+  const before = await page.evaluate(() => scrollY);
+  release();
+  await expect(page.locator('.toast')).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
 test('on a wide window, Save stays in view beside several messages', async ({
   page,
 }) => {

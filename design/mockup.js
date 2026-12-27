@@ -419,7 +419,7 @@ const S = {
     'Your playlists: added, some unavailable',
     () =>
       find(
-        `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('Added 209 songs from “Road trip”', '2 were already in your picks. 3 can’t be used because they’re no longer on Apple Music:', '', false)}<ul>${['Slow Weather (Demo)', 'Postcards (Live 2011)', 'Untitled 4'].map((t) => `<li class="row"><span class="row__text"><span class="name">${t}</span><span class="sub">No longer available</span></span></li>`).join('')}</ul>`,
+        `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('Added 209 songs from “Road trip”', '2 were already in your picks. 3 can’t be used. They may be videos, or songs that aren’t on Apple Music:', '', false)}<ul>${['Slow Weather (Demo)', 'Postcards (Live 2011)', 'Untitled 4'].map((t) => `<li class="row"><span class="row__text"><span class="name">${t}</span><span class="sub">No longer available</span></span></li>`).join('')}</ul>`,
       ),
   ],
   'playlist-failed': [
@@ -531,7 +531,7 @@ const S = {
   'saved-demo': [
     'Saved: demo',
     () => ({
-      html: `<div class="text stack" style="--stack:var(--space-5)"><h1 tabindex="-1">That’s the end of the demo</h1>${note('Nothing was saved to Apple Music', `Signed in for real, “${name}” would now be with your other playlists, in the order you saw.`, '', false)}${strip(order)}<p>When you play a real one, keep shuffle off in the Music app and in the car. Otherwise Apple mixes the songs again.</p><div class="btns">${btn('Start a new mix', 'start', 'primary')}${btn('Leave the demo', 'welcome')}</div></div>`,
+      html: `<div class="text stack" style="--stack:var(--space-5)"><h1 tabindex="-1">That’s the end of the demo</h1>${note('Nothing was saved to Apple Music', `Signed in for real, “${name}” would now be with your other playlists, in the order you saw.`, '', false)}${strip(order)}<p>When you play a real one, keep shuffle off in the Music app and in the car. Otherwise Apple mixes the songs again.</p><div class="btns">${btn('Start a new mix', 'start', 'primary')}${btn('Leave demo', 'welcome')}</div></div>`,
     }),
   ],
 };
