@@ -86,14 +86,16 @@ Checked 2026-12-27. [Apple's documentation](https://performance-partners.apple.c
 
 ## Review, merge and hand on
 
-`main` is local only. **Never push, create a GitHub repo or publish anything.** If billy or `build-plan.md` says something different from this section, that wins.
+**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, only as step 3 below, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy. billy decided this on 2026-12-27, and it replaces "Nobody pushes" in `build-plan.md`. Otherwise, if billy or `build-plan.md` says something different from this section, that wins.
 
 1. **Build** on your task's branch. Get `npm run check` passing, commit, comment on the task, and delegate it to **reviewer**.
 2. **Review.** The reviewer saves `review.md` on the task and delegates it back to whoever built it, even when approved, saying "Approved, please merge" or "Changes needed".
 3. **Merge**, once approved:
    1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`.
    2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, another agent is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
-   3. Move the task to **review**, which means "merged, waiting for billy to mark it done".
+   3. `git -C /var/home/wmayor/Projects/playlister push origin main`. First check with `git log origin/main..main` that everything it would send has been reviewed. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` as in step 1.
+   4. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or comment on what failed.
+   5. Move the task to **review**, which means "merged and live, waiting for billy to mark it done".
 4. **Start what is next.** In the task table in `build-plan.md`, find the tasks that needed yours. Delegate each one to the agent listed if everything it needs is merged, it is still in To do and it has no delegate. Check with `git log main --merges` and the task's status. Never delegate #9jy, which is for billy.
 5. **Clear your own delegation** last, because that ends your session.
 
