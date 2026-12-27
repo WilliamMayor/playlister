@@ -964,6 +964,19 @@ html:has(.toast) {
   .split--shuffle > :last-child {
     grid-row: 2;
   }
+  /* While closed it stays in view, so that ticking a choice partway down the
+     songs shows what it did. It needs both rows to have room to stick. */
+  .split--shuffle > details:not([open]) {
+    grid-row: 1 / span 2;
+    align-self: start;
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--color-bg);
+  }
+  .split--shuffle > details:not([open]) ~ :last-child {
+    margin-top: calc(var(--target) + var(--space-4));
+  }
   /* Always in view: at the bottom of the window, or of a mix that ends sooner */
   .split--shuffle > .tray {
     grid-area: 1 / 1 / span 2;
@@ -972,6 +985,7 @@ html:has(.toast) {
     bottom: 0;
     padding: var(--space-4) 0;
     background: var(--color-bg);
+    border-top: 1px solid var(--color-line);
     box-shadow: none;
   }
   .has-tray:has(.split--shuffle) .foot {

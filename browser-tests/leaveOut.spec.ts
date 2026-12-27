@@ -232,10 +232,27 @@ test.describe('the list on a wide window', () => {
       await page.keyboard.press('ArrowDown');
       await expect(last).toBeInViewport({ ratio: 1, timeout: 100 });
     }).toPass();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
     await expectButtonsInView(page);
     await page.keyboard.press('End');
     await expect(page.getByRole('contentinfo')).toBeInViewport();
     await expectButtonsInView(page);
+  });
+
+  test('can be seen and opened from partway down the songs', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 450 });
+    await openShuffle(page);
+    await box(page, 'Covers').check();
+    await page.mouse.move(900, 300);
+    await page.mouse.wheel(0, 350);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+    const summary = page.locator('summary');
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await summary.click();
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('details li')).toBeInViewport({ ratio: 1 });
   });
 });
 
