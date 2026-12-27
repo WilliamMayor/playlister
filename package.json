@@ -19,10 +19,14 @@
     "check": "npm run lint && npm run typecheck && npm test && VITE_APPLE_MUSIC_TOKEN= npm run build && npm run test:browser"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "2.6.12",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.12",
