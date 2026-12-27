@@ -1,6 +1,6 @@
 import type { Song } from '../music/types.ts';
 import { colourAlbums } from '../picks/colours.ts';
-import type { Duplicate } from '../shuffle/duplicates.ts';
+import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
 import { shuffleSongs } from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
@@ -101,6 +101,16 @@ export function describeRepeat({ song, duplicateOf: kept }: Duplicate): string {
 function explainRepeat(left: Song, kept: Song): [why: string, copy: string] {
   const picked = 'was in your picks more than once';
   const album = left.albumTitle;
+  // Such as one labelled "(Remastered)". The lines below give one title for both.
+  if (simplify(left.title) !== simplify(kept.title)) {
+    const on = kept.albumTitle ? ` on ${kept.albumTitle}` : '';
+    return [
+      `is the same song as “${kept.title}”${on}`,
+      album && album !== kept.albumTitle
+        ? `the one on ${album}`
+        : `“${left.title}”`,
+    ];
+  }
   if (album && kept.albumTitle && album !== kept.albumTitle) {
     return [
       `is on both ${kept.albumTitle} and ${album}`,

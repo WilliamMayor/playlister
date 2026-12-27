@@ -161,6 +161,47 @@ describe('a repeat left out', () => {
     expect(describeRepeat(duplicate)).toBe(`“Dreams” ${line}`);
   });
 
+  test.each<[string, Partial<Song>, Partial<Song>, string]>([
+    [
+      'on two albums',
+      rumours,
+      hits,
+      'is the same song as “Dreams” on Rumours. Left out the one on Hits.',
+    ],
+    [
+      'on one album',
+      { ...hits, trackNumber: 3 },
+      { ...hits, trackNumber: 9 },
+      'is the same song as “Dreams” on Hits. Left out “Dreams (Remastered)”.',
+    ],
+    [
+      'kept from an unknown album',
+      {},
+      hits,
+      'is the same song as “Dreams”. Left out the one on Hits.',
+    ],
+    [
+      'left out of an unknown album',
+      rumours,
+      {},
+      'is the same song as “Dreams” on Rumours. Left out “Dreams (Remastered)”.',
+    ],
+  ])('names both titles if they differ: %s', (_, kept, left, line) => {
+    const duplicate = {
+      song: dreams('left', { ...left, title: 'Dreams (Remastered)' }),
+      duplicateOf: dreams('kept', kept),
+    };
+    expect(describeRepeat(duplicate)).toBe(`“Dreams (Remastered)” ${line}`);
+  });
+
+  test('ignores case and punctuation when comparing titles', () => {
+    const song = dreams('left', { ...hits, title: 'Don’t Stop' });
+    const duplicateOf = dreams('kept', { ...rumours, title: "Don't stop" });
+    expect(describeRepeat({ song, duplicateOf })).toBe(
+      '“Don’t Stop” is on both Rumours and Hits. Left out the one on Hits.',
+    );
+  });
+
   test('is the copy that is not in the mix', () => {
     const picked = [dreams('1', hits), dreams('2', rumours)];
     const { songs, duplicates } = shuffleMix(picked, createRandom(1));
