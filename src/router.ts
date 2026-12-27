@@ -7,7 +7,7 @@ import { createStore, type ReadableStore } from './store.ts';
 export type Route =
   | { screen: 'search'; term: string }
   | { screen: 'artist' | 'album'; id: string }
-  | { screen: 'picks' | 'playlists' | 'shuffle' };
+  | { screen: 'picks' | 'playlists' | 'shuffle' | 'saved' };
 
 export function parseHash(hash: string): Route {
   const [, screen, rest = ''] = /^#([^/]*)(?:\/(.*))?$/s.exec(hash) ?? [];
@@ -15,6 +15,7 @@ export function parseHash(hash: string): Route {
     case 'picks':
     case 'playlists':
     case 'shuffle':
+    case 'saved':
       return { screen };
     case 'artist':
     case 'album': {

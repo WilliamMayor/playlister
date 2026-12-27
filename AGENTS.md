@@ -27,10 +27,11 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/stores.ts` | Creates what the screens share. Read it with `useStores()` and `useStore(store)` |
 | `src/store.ts` | A tiny value holder that React can follow. No state library |
 | `src/router.ts` | Screens live after the `#`: `parseHash`, `hashFor`, and scroll positions for Back |
-| `src/screens/` | One file per screen. `Placeholders.tsx` holds those still to come (#dht, #y6h) |
+| `src/screens/` | One file per screen. `Placeholders.tsx` holds those still to come (#y6h) |
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
+| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order |
 | `src/search/searchStore.ts` | When to search, retry or wait |
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |
@@ -39,7 +40,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/demo/` | Demo service, using the iTunes Search API. `recorded/` holds real replies for tests, with unused fields removed |
 | `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
-| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
+| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockItunes.ts` stands in for Apple |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
