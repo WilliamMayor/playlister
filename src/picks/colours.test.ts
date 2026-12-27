@@ -33,3 +33,9 @@ test('a colour from an ID is always the same', () => {
   expect(hueFromId('123')).toBe(hueFromId('123'));
   expect(hueFromId('123')).not.toBe(hueFromId('124'));
 });
+
+test('albums with IDs a few apart look different', () => {
+  const [a, b] = [hueFromId('1097862870'), hueFromId('1097862871')];
+  const apart = Math.abs(a - b);
+  expect(Math.min(apart, 360 - apart)).toBeGreaterThan(90);
+});

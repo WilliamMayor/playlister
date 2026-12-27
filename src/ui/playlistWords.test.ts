@@ -20,7 +20,7 @@ const words = (
 test('says what happened to every song', () => {
   expect(words(209, 2, 3)).toEqual({
     title: 'Added 209 songs from “Road trip”',
-    body: '2 were already in your picks. 3 can’t be used because they’re no longer on Apple Music:',
+    body: '2 were already in your picks. 3 can’t be used. They may be videos, or songs that aren’t on Apple Music:',
   });
 });
 
@@ -30,7 +30,7 @@ test('leaves out what is zero, and counts one properly', () => {
     body: '',
   });
   expect(words(5, 1, 1).body).toBe(
-    '1 was already in your picks. 1 can’t be used because it’s no longer on Apple Music:',
+    '1 was already in your picks. 1 can’t be used. It may be a video, or a song that isn’t on Apple Music:',
   );
 });
 

@@ -32,27 +32,28 @@ export function PlaylistResult() {
   if (result?.state !== 'added') return null;
   const { title, body } = playlistAddedWords(result);
   return (
-    <>
-      <Note title={title} isInformation>
-        {body}
-      </Note>
-      {result.unavailable.length > 0 && (
-        <UnavailableSongs songs={result.unavailable} />
-      )}
-    </>
+    <Note
+      title={title}
+      isInformation
+      list={
+        result.unavailable.length > 0 && (
+          <UnavailableSongs songs={result.unavailable} />
+        )
+      }
+    >
+      {body}
+    </Note>
   );
 }
 
 function UnavailableSongs({ songs }: { songs: readonly UnavailableSong[] }) {
   return (
-    <ul aria-label="Songs that can’t be used">
+    <ul className="stack stack--2" aria-label="Songs that can’t be used">
       {songs.map(({ title, artist }, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: they have no ID, and never change order.
-        <li className="row" key={index}>
-          <span className="row__text">
-            <span className="name">{title || 'Untitled song'}</span>
-            {artist && <span className="sub">{artist}</span>}
-          </span>
+        <li key={index}>
+          <span className="name">{title || 'Untitled song'}</span>
+          {artist && <span className="sub">{artist}</span>}
         </li>
       ))}
     </ul>

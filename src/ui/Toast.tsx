@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useLayoutEffect } from 'react';
 import { useStore, useStores } from '../stores.ts';
 import { focusHeading } from './focus.ts';
 import { Spoken } from './Spoken.tsx';
@@ -7,6 +8,16 @@ import { Spoken } from './Spoken.tsx';
 export function Toast() {
   const { picks } = useStores();
   const { notice } = useStore(picks);
+
+  // It can arrive after she has tabbed on, and would cover where she is. Only
+  // for the keyboard: a page that moves under a finger is worse.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (notice && focused?.matches('main :focus-visible')) {
+      focused.scrollIntoView({ block: 'nearest' });
+    }
+  }, [notice]);
+
   return (
     <div role="status">
       {notice && (

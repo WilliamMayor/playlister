@@ -25,9 +25,13 @@ export function playlistAddedWords(result: Added): {
     body.push(`${count(repeats, 'repeat')} ${were} left out.`);
   }
   if (unavailable.length > 0) {
-    const they = unavailable.length === 1 ? 'it’s' : 'they’re';
+    // A guess, because Apple doesn't say which.
+    const why =
+      unavailable.length === 1
+        ? 'It may be a video, or a song that isn’t on Apple Music:'
+        : 'They may be videos, or songs that aren’t on Apple Music:';
     body.push(
-      `${unavailable.length.toLocaleString('en-GB')} can’t be used because ${they} no longer on Apple Music:`,
+      `${unavailable.length.toLocaleString('en-GB')} can’t be used. ${why}`,
     );
   }
   return {
