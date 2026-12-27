@@ -22,10 +22,10 @@ const announcement = (page: Page) => page.locator('p[role=status]');
  * A song in her library, with the catalogue song it came from. Songs 0 to 4 are
  * the first album, and so on. Its ID is 1000 more than its number.
  */
-function track(index: number) {
+function track(index: number, name = `Song ${index}`) {
   const album = Math.floor(index / 5);
   const attributes = {
-    name: `Song ${index}`,
+    name,
     artistName: `Artist ${album}`,
     albumName: `Album ${album}`,
     trackNumber: (index % 5) + 1,
@@ -87,7 +87,10 @@ test('a playlist Playlister made gets a new order, saved as a new playlist', asy
     { length: 20 },
     (_, place) => (place % 4) * 5 + ((Math.floor(place / 4) * 2) % 5),
   );
-  apple.respond = libraryOf('27 Dec shuffle', before.map(track));
+  apple.respond = libraryOf(
+    '27 Dec shuffle',
+    before.map((index) => track(index)),
+  );
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.method() !== 'GET') {
@@ -123,6 +126,43 @@ test('a playlist Playlister made gets a new order, saved as a new playlist', asy
   await page.goto('./#playlists');
   await button(page, 'Reshuffle 27 Dec shuffle').click();
   await expect(nameBox(page)).toHaveValue('14 Jan shuffle 2');
+});
+
+test('what she leaves out applies to a playlist too, and Undo still works', async ({
+  page,
+}) => {
+  await makeMix(page);
+  const live = page.getByRole('checkbox', { name: 'Live recordings' });
+  await live.check();
+  apple.respond = libraryOf('Gigs', [
+    track(0),
+    track(5, 'Encore (Live)'),
+    goneTrack('Video'),
+  ]);
+  await page.goto('./#playlists');
+  await button(page, 'Reshuffle Gigs').click();
+  await expect(title(page)).toHaveText('Not enough songs for a mix');
+  await expect(title(page)).toBeFocused();
+  await expect(message(page, 'Only “Song 0” is left')).toBeVisible();
+  await expect(message(page, '1 song can’t be used')).toBeVisible();
+  await checkAccessibility(page);
+
+  await live.uncheck();
+  await expect(title(page)).toHaveText('Here’s your mix');
+  await expect(message(page, '1 song can’t be used')).toBeVisible();
+  await expect(announcement(page)).toHaveText(
+    'Live recordings are back in. Shuffled again, 2 songs.',
+  );
+  // The other message is still there, but mustn't be read out over this one.
+  await live.check();
+  await expect(announcement(page)).toHaveText(/^Only “Song 0” is left/);
+
+  await toast(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(title(page)).toHaveText('Your playlists');
+  await page.goto('./#shuffle');
+  await expect(title(page)).toHaveText('Here’s your mix');
+  await expect(nameBox(page)).toHaveValue('Mine');
+  await expect(page.getByRole('main').locator('ol .name')).toHaveCount(3);
 });
 
 test('a long playlist shows progress, and can be stopped', async ({ page }) => {

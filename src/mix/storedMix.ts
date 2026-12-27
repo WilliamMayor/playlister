@@ -2,7 +2,7 @@ import type { MusicMode } from '../music/service.ts';
 import type { Song } from '../music/types.ts';
 import { isRecord, isSong, isString } from '../picks/storedPicks.ts';
 import type { Duplicate } from '../shuffle/duplicates.ts';
-import type { Mix } from './mix.ts';
+import { hasTooFew, type LeaveOut, leaveNothingOut, type Mix } from './mix.ts';
 import type { KeptFailure, LastSave, MissingMusic } from './mixStore.ts';
 
 export type MixStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -27,6 +27,36 @@ const VERSION = 1;
 /** Separate for each mode, as her picks are. */
 const mixKey = (mode: MusicMode) => `playlister:mix:${mode}`;
 export const savingKey = (mode: MusicMode) => `playlister:saving:${mode}`;
+
+/** Kept apart from the mix, because it outlasts it. */
+const leaveOutKey = (mode: MusicMode) => `playlister:leave-out:${mode}`;
+
+export function saveLeaveOut(
+  storage: MixStorage | undefined,
+  mode: MusicMode,
+  leaveOut: LeaveOut,
+): void {
+  try {
+    storage?.setItem(leaveOutKey(mode), JSON.stringify(leaveOut));
+  } catch {
+    // Full or blocked. Her choice still works until the page closes.
+  }
+}
+
+/** Leaves nothing out if there is nothing stored, or it is damaged. */
+export function loadLeaveOut(
+  storage: MixStorage | undefined,
+  mode: MusicMode,
+): LeaveOut {
+  try {
+    const data: unknown = JSON.parse(
+      storage?.getItem(leaveOutKey(mode)) ?? 'null',
+    );
+    return isLeaveOut(data) ? data : leaveNothingOut;
+  } catch {
+    return leaveNothingOut;
+  }
+}
 
 export function saveMix(
   storage: MixStorage | undefined,
@@ -109,24 +139,35 @@ function readStored(data: unknown): StoredMix | undefined {
 function readMix(data: unknown): Mix | undefined {
   if (!isRecord(data)) return undefined;
   const order = readOrder(data);
-  const { duplicates, from } = data;
+  // Mixes stored before she could leave songs out have none of the last three.
+  const {
+    duplicates,
+    from,
+    live = [],
+    covers = [],
+    leaveOut = leaveNothingOut,
+  } = data;
   if (!order || !isListOf(duplicates, isDuplicate)) return undefined;
   if (!isListOf(from, isName)) return undefined;
-  return { ...order, duplicates, from };
+  if (!isListOf(live, isSong) || !isListOf(covers, isSong)) return undefined;
+  if (!isLeaveOut(leaveOut)) return undefined;
+  const mix = { ...order, duplicates, live, covers, leaveOut, from };
+  return order.songs.length > 0 || hasTooFew(mix) ? mix : undefined;
 }
 
 function readLastSave(data: unknown): LastSave | undefined {
   if (!isRecord(data)) return undefined;
   const order = readOrder(data);
   const { name, simulated } = data;
-  if (!order || !isName(name) || typeof simulated !== 'boolean') {
+  if (!order || order.songs.length === 0) return undefined;
+  if (!isName(name) || typeof simulated !== 'boolean') {
     return undefined;
   }
   return { ...order, name, simulated };
 }
 
 function readOrder({ songs, albums }: Record<string, unknown>) {
-  if (!isListOf(songs, isSong) || songs.length === 0) return undefined;
+  if (!isListOf(songs, isSong)) return undefined;
   const isPlace = (value: unknown): value is number =>
     typeof value === 'number' && songs[value] !== undefined;
   const isAlbum = (value: unknown) => isListOf(value, isPlace);
@@ -154,6 +195,14 @@ function isMissing(value: unknown): value is StoredMissing {
     isString(value.id) &&
     isString(value.title) &&
     typeof value.isPlaylist === 'boolean'
+  );
+}
+
+function isLeaveOut(value: unknown): value is LeaveOut {
+  return (
+    isRecord(value) &&
+    typeof value.live === 'boolean' &&
+    typeof value.covers === 'boolean'
   );
 }
 

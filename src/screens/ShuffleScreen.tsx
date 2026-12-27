@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { tooFewWords } from '../mix/leftOut.ts';
 import {
   crowdedAlbum,
   describeMix,
-  describeRepeat,
+  hasTooFew,
   type Mix,
   mixHues,
 } from '../mix/mix.ts';
@@ -14,11 +15,11 @@ import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
 import { Cover } from '../ui/Cover.tsx';
 import { FailureNote } from '../ui/FailureNote.tsx';
+import { LeaveOutChoices, LeftOutList } from '../ui/LeaveOut.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
 import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
 import { useGlide } from '../ui/useGlide.ts';
-import { count } from '../ui/words.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
   const { mix: store, announce } = useStores();
@@ -26,6 +27,7 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
   const nameBox = useRef<HTMLInputElement>(null);
   const [needsName, setNeedsName] = useState(false);
   const isNameMissing = needsName && !name.trim();
+  const isTooFew = hasTooFew(mix);
 
   function save() {
     if (isSaving) return;
@@ -41,71 +43,81 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
       <a className="back" href={hashFor({ screen: 'picks' })}>
         <ChevronLeft className="icon" /> Your picks
       </a>
-      <div className="stack split split--shuffle">
+      <div className={isTooFew ? 'text' : 'stack split split--shuffle'}>
         <div className="stack">
-          <h1 tabIndex={-1}>Here’s your mix</h1>
-          <Summary mix={mix} />
+          <h1 tabIndex={-1}>
+            {isTooFew ? 'Not enough songs for a mix' : 'Here’s your mix'}
+          </h1>
+          {isTooFew ? <TooFew mix={mix} /> : <Summary mix={mix} />}
+          {/* Outside both, or it would be announced again, over their news. */}
+          <ReshuffleLeftOut />
+          {!isTooFew && <MostlyOneAlbum mix={mix} />}
           <SaveProblem />
-          <div className="stack stack--1">
-            <label htmlFor="playlist-name">
-              <strong>Playlist name</strong>
-            </label>
-            <input
-              ref={nameBox}
-              className="input"
-              id="playlist-name"
-              type="text"
-              autoComplete="off"
-              value={name}
-              readOnly={isSaving}
-              aria-invalid={isNameMissing}
-              aria-describedby={`${isNameMissing ? 'name-problem ' : ''}name-hint`}
-              onChange={(event) => {
-                setNeedsName(false);
-                store.setName(event.target.value);
-              }}
-            />
-            {isNameMissing && (
-              <p className="err small" id="name-problem">
-                <strong>
-                  Give your playlist a name so you can find it later.
-                </strong>
+          {!isTooFew && (
+            <div className="stack stack--1">
+              <label htmlFor="playlist-name">
+                <strong>Playlist name</strong>
+              </label>
+              <input
+                ref={nameBox}
+                className="input"
+                id="playlist-name"
+                type="text"
+                autoComplete="off"
+                value={name}
+                readOnly={isSaving}
+                aria-invalid={isNameMissing}
+                aria-describedby={`${isNameMissing ? 'name-problem ' : ''}name-hint`}
+                onChange={(event) => {
+                  setNeedsName(false);
+                  store.setName(event.target.value);
+                }}
+              />
+              {isNameMissing && (
+                <p className="err small" id="name-problem">
+                  <strong>
+                    Give your playlist a name so you can find it later.
+                  </strong>
+                </p>
+              )}
+              <p className="small muted" id="name-hint">
+                This saves as a new playlist. Your other playlists stay as they
+                are.
               </p>
-            )}
-            <p className="small muted" id="name-hint">
-              This saves as a new playlist. Your other playlists stay as they
-              are.
-            </p>
-          </div>
-          <Repeats mix={mix} />
-          <section className="tray" aria-label="Save">
-            <div className="tray__in">
-              <div className="btns">
-                {!isSaving && (
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() => {
-                      store.shuffle();
-                      announce('Shuffled again');
-                    }}
-                  >
-                    Shuffle again
-                  </button>
-                )}
-                <button
-                  className="btn btn--primary"
-                  type="button"
-                  aria-disabled={isSaving}
-                  onClick={save}
-                >
-                  {isSaving ? 'Saving…' : 'Save playlist'}
-                </button>
-              </div>
             </div>
-          </section>
+          )}
+          <LeaveOutChoices mix={mix} />
+          <LeftOutList mix={mix} />
+          {!isTooFew && (
+            <section className="tray" aria-label="Save">
+              <div className="tray__in">
+                <div className="btns">
+                  {!isSaving && (
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() => {
+                        store.shuffle();
+                        announce('Shuffled again');
+                      }}
+                    >
+                      Shuffle again
+                    </button>
+                  )}
+                  <button
+                    className="btn btn--primary"
+                    type="button"
+                    aria-disabled={isSaving}
+                    onClick={save}
+                  >
+                    {isSaving ? 'Saving…' : 'Save playlist'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
         </div>
-        <SongOrder mix={mix} />
+        {!isTooFew && <SongOrder mix={mix} />}
       </div>
     </>
   );
@@ -113,11 +125,9 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
 
 /** Not redrawn as she types a name: there can be hundreds of songs. */
 const Summary = memo(function Summary({ mix }: { mix: Mix }) {
-  const { settledTerm } = useStore(useStores().search);
   const strip = useRef<HTMLDivElement>(null);
   useGlide(strip, mix);
   const hues = mixHues(mix);
-  const crowded = crowdedAlbum(mix);
   return (
     <>
       <p>{describeMix(mix)}</p>
@@ -126,27 +136,39 @@ const Summary = memo(function Summary({ mix }: { mix: Mix }) {
         hues={mix.songs.map(({ id }) => hues.get(id))}
         keys={mix.songs.map(({ id }) => id)}
       />
-      <ReshuffleLeftOut />
-      {crowded && (
-        <Note
-          title="Mostly one album"
-          isInformation
-          actions={
-            <a
-              className="btn"
-              href={hashFor({ screen: 'search', term: settledTerm })}
-            >
-              Add more music
-            </a>
-          }
-        >
-          More than half of these songs are from {crowded}, so a few will play
-          close together. Adding other music spreads them out.
-        </Note>
-      )}
     </>
   );
 });
+
+const MostlyOneAlbum = memo(function MostlyOneAlbum({ mix }: { mix: Mix }) {
+  const crowded = crowdedAlbum(mix);
+  if (!crowded) return null;
+  return (
+    <Note title="Mostly one album" isInformation actions={<AddMoreMusic />}>
+      More than half of these songs are from {crowded}, so a few will play close
+      together. Adding other music spreads them out.
+    </Note>
+  );
+});
+
+function AddMoreMusic() {
+  const { settledTerm } = useStore(useStores().search);
+  return (
+    <a className="btn" href={hashFor({ screen: 'search', term: settledTerm })}>
+      Add more music
+    </a>
+  );
+}
+
+/** Shown in place of a mix when what she left out leaves too little of one. */
+function TooFew({ mix }: { mix: Mix }) {
+  const { title, body } = tooFewWords(mix);
+  return (
+    <Note title={title} isInformation actions={<AddMoreMusic />}>
+      {body}
+    </Note>
+  );
+}
 
 const SongOrder = memo(function SongOrder({ mix }: { mix: Mix }) {
   const list = useRef<HTMLOListElement>(null);
@@ -176,23 +198,6 @@ const SongOrder = memo(function SongOrder({ mix }: { mix: Mix }) {
     </div>
   );
 });
-
-function Repeats({ mix: { duplicates } }: { mix: Mix }) {
-  if (duplicates.length === 0) return null;
-  return (
-    <details>
-      <summary>
-        {count(duplicates.length, 'repeat')} left out
-        <ChevronDown className="icon" />
-      </summary>
-      <ul className="stack stack--2 small">
-        {duplicates.map((duplicate) => (
-          <li key={duplicate.song.id}>{describeRepeat(duplicate)}</li>
-        ))}
-      </ul>
-    </details>
-  );
-}
 
 function SaveProblem() {
   const { mix } = useStores();
