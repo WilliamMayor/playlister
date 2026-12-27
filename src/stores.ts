@@ -2,7 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { MusicService } from './music/service.ts';
 import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
-import { createRouter, type Router } from './router.ts';
+import type { Router } from './router.ts';
 import { createSearchStore, type SearchStore } from './search/searchStore.ts';
 import { createStore, type ReadableStore } from './store.ts';
 
@@ -34,8 +34,7 @@ export interface Stores {
   };
 }
 
-export function createStores(service: MusicService): Stores {
-  const router = createRouter();
+export function createStores(service: MusicService, router: Router): Stores {
   const announcement = createStore<Announcement>({ text: '' });
   // A new object each time, so that the same words are spoken again.
   const announce = (text: string) => announcement.set({ text });
@@ -55,7 +54,7 @@ export function createStores(service: MusicService): Stores {
 }
 
 /** Even reading `localStorage` throws if the browser blocks it. */
-function browserStorage(): Storage | undefined {
+export function browserStorage(): Storage | undefined {
   try {
     return localStorage;
   } catch {

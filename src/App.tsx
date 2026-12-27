@@ -3,8 +3,10 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
+import type { MusicFailure } from './music/errors.ts';
 import { storageKey } from './picks/storedPicks.ts';
 import { hashFor, type Route } from './router.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
@@ -12,39 +14,51 @@ import { ArtistScreen } from './screens/ArtistScreen.tsx';
 import { PicksScreen } from './screens/PicksScreen.tsx';
 import { PlaylistsScreen, ShuffleScreen } from './screens/Placeholders.tsx';
 import { SearchScreen } from './screens/SearchScreen.tsx';
-import { type Stores, StoresContext, useStore, useStores } from './stores.ts';
+import { WelcomeScreen } from './screens/WelcomeScreen.tsx';
+import { StoresContext, useStore, useStores } from './stores.ts';
 import { AddFailures } from './ui/AddFailures.tsx';
+import { FailureNote } from './ui/FailureNote.tsx';
+import { failureFrom } from './ui/failureWords.ts';
 import { focusHeading } from './ui/focus.ts';
 import { Mark } from './ui/Mark.tsx';
 import { Spoken } from './ui/Spoken.tsx';
 import { Toast } from './ui/Toast.tsx';
 import { PicksPanel, PicksTray } from './ui/YourPicks.tsx';
+import { useVisit, type Visit, VisitContext } from './visit.ts';
 
-export function App({ stores }: { stores: Stores }) {
+export function App({ visit }: { visit: Visit }) {
+  const { stores } = useStore(visit);
   return (
-    <StoresContext value={stores}>
-      <Shell />
-    </StoresContext>
+    <VisitContext value={visit}>
+      <StoresContext value={stores}>
+        <Shell />
+      </StoresContext>
+    </VisitContext>
   );
 }
 
 function Shell() {
   const { service, picks } = useStores();
+  const visit = useVisit();
+  const { entered } = useStore(visit);
+  const { signOut, signOutProblem } = useSignOut();
   const { items } = useStore(picks).picks;
   const screen = useScreen();
   useOutsideChanges();
 
   const { route, title } = screen;
   const isPicks = route.screen === 'picks';
-  const hasPanel = !isPicks && route.screen !== 'shuffle';
+  const hasPanel = entered && !isPicks && route.screen !== 'shuffle';
   const hasTray = (hasPanel || isPicks) && items.length > 0;
   const content = (
     <>
+      {signOutProblem}
       <AddFailures />
       {screen.content}
     </>
   );
-  useScreenChange(`${route.screen} ${'id' in route ? route.id : ''}`, title);
+  const id = 'id' in route ? route.id : '';
+  useScreenChange(`${service.mode} ${route.screen} ${id}`, title);
 
   return (
     <div
@@ -53,18 +67,31 @@ function Shell() {
       <button className="skip" type="button" onClick={focusHeading}>
         Skip to content
       </button>
-      {service.mode === 'demo' && (
+      {entered && service.mode === 'demo' && (
         <section className="demo" aria-label="Demo">
           <span>
             <strong>Demo.</strong> Nothing is saved to Apple Music.
           </span>
+          <button type="button" onClick={visit.leave}>
+            Leave demo
+          </button>
         </section>
       )}
       <header className="top">
-        <a className="brand" href={hashFor({ screen: 'search', term: '' })}>
+        <a
+          className="brand"
+          href={hashFor(
+            entered ? { screen: 'search', term: '' } : { screen: 'welcome' },
+          )}
+        >
           <Mark />
           Playlister
         </a>
+        {entered && service.mode === 'apple' && (
+          <button className="btn btn--quiet" type="button" onClick={signOut}>
+            Sign out
+          </button>
+        )}
       </header>
       <main>
         {hasPanel ? (
@@ -94,19 +121,47 @@ function Shell() {
   );
 }
 
+function useSignOut() {
+  const { service } = useStores();
+  const { leave } = useVisit();
+  const [failure, setFailure] = useState<MusicFailure>();
+  const signOut = () => {
+    service.signOut().then(
+      () => {
+        setFailure(undefined);
+        leave();
+      },
+      // Leaving anyway would look signed out until the next visit.
+      (error) => setFailure(failureFrom(error)),
+    );
+  };
+  const signOutProblem = failure && (
+    <FailureNote failure={failure} onRetry={signOut} />
+  );
+  return { signOut, signOutProblem };
+}
+
 interface Screen {
   route: Route;
   title: string;
   content: ReactNode;
 }
 
+/** Shown at any address until she signs in, which then opens what it asks for. */
+const welcome: Screen = {
+  route: { screen: 'welcome' },
+  title: 'Welcome',
+  content: <WelcomeScreen />,
+};
+
 /** What to show for the address, which may not be possible as it stands. */
 function useScreen(): Screen {
   const { router, search, opened } = useStores();
+  const { entered } = useStore(useVisit());
   const route = useStore(router);
   const isWide = useIsWide();
 
-  const screen = find();
+  const screen = entered ? find() : welcome;
   const isMissing = screen === undefined;
   useEffect(() => {
     if (!isMissing) return;
@@ -143,6 +198,8 @@ function useScreen(): Screen {
         const content = <AlbumScreen album={album} key={album.id} />;
         return { route, title: album.title, content };
       }
+      case 'welcome':
+        return undefined;
       case 'picks':
         // Already beside the search.
         if (isWide) return undefined;
@@ -171,15 +228,17 @@ function useIsWide(): boolean {
 /** Does what a browser would if each screen were its own page. */
 function useScreenChange(key: string, title: string) {
   const { router, picks } = useStores();
+  const { entered } = useStore(useVisit());
   const shown = useRef(key);
   useLayoutEffect(() => {
     document.title = `${title} – Playlister`;
     if (shown.current === key) return;
     shown.current = key;
     picks.leaveScreen();
-    scrollTo(0, router.savedScroll());
+    // Signing out changes the screen before the address.
+    scrollTo(0, entered ? router.savedScroll() : 0);
     focusHeading();
-  }, [key, title, router, picks]);
+  }, [key, title, router, picks, entered]);
 }
 
 /** Hidden tabs don't search, and picks may change in another tab. */

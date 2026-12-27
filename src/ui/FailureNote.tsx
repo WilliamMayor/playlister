@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { MusicFailure } from '../music/errors.ts';
-import { useStores } from '../stores.ts';
-import { failureFrom, failureWords } from './failureWords.ts';
+import { failureWords } from './failureWords.ts';
 import { focusHeading } from './focus.ts';
 import { Note } from './Note.tsx';
+import { SignInButton } from './SignInButton.tsx';
 
 interface FailureNoteProps {
   failure: MusicFailure;
@@ -13,7 +13,6 @@ interface FailureNoteProps {
 }
 
 export function FailureNote({ failure, onRetry, body }: FailureNoteProps) {
-  const { service } = useStores();
   const [signInFailure, setSignInFailure] = useState<MusicFailure>();
   const shown = signInFailure ?? failure;
   const words = failureWords(shown);
@@ -22,21 +21,20 @@ export function FailureNote({ failure, onRetry, body }: FailureNoteProps) {
     onRetry();
     focusHeading();
   };
-  const signIn = () => {
-    service
-      .signIn()
-      .then(retry, (error) => setSignInFailure(failureFrom(error)));
-  };
 
-  // "Use a different account" needs signing out first, which is #jpt's.
+  const isWrongAccount = shown.kind === 'no-subscription';
   const needsSignIn =
-    shown.kind === 'signed-out' || shown.kind === 'sign-in-cancelled';
+    isWrongAccount ||
+    shown.kind === 'signed-out' ||
+    shown.kind === 'sign-in-cancelled';
   const actions = needsSignIn ? (
-    <button className="btn btn--primary" type="button" onClick={signIn}>
-      Sign in to Apple Music
-    </button>
+    <SignInButton
+      switchAccount={isWrongAccount}
+      onSignedIn={retry}
+      onFailure={setSignInFailure}
+    />
   ) : (
-    shown.kind !== 'no-subscription' && <TryAgain onClick={retry} />
+    <TryAgain onClick={retry} />
   );
   return (
     <Note

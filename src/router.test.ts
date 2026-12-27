@@ -11,6 +11,7 @@ describe('addresses', () => {
     ['#search/AC%2FDC', { screen: 'search', term: 'AC/DC' }],
     ['#artist/12', { screen: 'artist', id: '12' }],
     ['#album/a%2Fb', { screen: 'album', id: 'a/b' }],
+    ['#welcome', { screen: 'welcome' }],
     ['#picks', { screen: 'picks' }],
     ['#playlists', { screen: 'playlists' }],
     ['#shuffle', { screen: 'shuffle' }],

@@ -1,17 +1,19 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { checkAccessibility as check, sizes, tabTo } from './accessibility.ts';
 import {
   type MockItunes,
   manyAlbums,
   mockItunes,
   usualReply,
 } from './mockItunes.ts';
+import { startInDemo } from './startInDemo.ts';
 
 const phone = { width: 390, height: 844 };
 let itunes: MockItunes;
 
 test.beforeEach(async ({ page }) => {
   itunes = await mockItunes(page);
+  await startInDemo(page);
 });
 
 const box = (page: Page) =>
@@ -184,7 +186,9 @@ test.describe('searching and picking', () => {
         },
       }),
     );
-    await openWithResults(page);
+    await page.goto('./');
+    await button(page, 'Try the demo').click(); // It can't be remembered.
+    await search(page);
     await button(page, 'Add Harbour Lights 1').click();
     await expect(
       panel(page).getByText('1 song', { exact: true }),
@@ -490,12 +494,6 @@ test.describe('accessibility', () => {
     await check(page);
   });
 
-  const sizes = {
-    'a small phone': { width: 320, height: 568 },
-    // A 1280px window at 200% zoom.
-    '200% zoom': { width: 640, height: 400 },
-    desktop: { width: 1280, height: 800 },
-  };
   for (const [name, viewport] of Object.entries(sizes)) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`no faults on ${name}, ${colorScheme}`, async ({ page }) => {
@@ -531,17 +529,6 @@ test.describe('accessibility', () => {
     }
   }
 
-  async function check(page: Page) {
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(violations.map(({ id, nodes }) => [id, nodes[0]?.html])).toEqual([]);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  }
-
   for (const [name, viewport] of Object.entries(sizes)) {
     test(`by keyboard alone, with focus always in view, on ${name}`, async ({
       page,
@@ -565,30 +552,5 @@ test.describe('accessibility', () => {
       await expect(toast(page)).toContainText('Put back');
       await expect(add).toBeVisible();
     });
-  }
-
-  /** Tabs until `target` has focus, checking nothing covers any stop. */
-  async function tabTo(page: Page, target: ReturnType<typeof button>) {
-    for (let presses = 0; presses < 80; presses++) {
-      await page.keyboard.press('Tab');
-      const covered = await page.evaluate(() => {
-        const focused = document.activeElement;
-        if (!focused || focused === document.body) return 'nothing focused';
-        const { left, top, width, height } = focused.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          left + width / 2,
-          top + height / 2,
-        );
-        return hit && (focused.contains(hit) || hit.contains(focused))
-          ? ''
-          : focused.outerHTML.slice(0, 200);
-      });
-      expect(covered).toBe('');
-      const isThere = await target.evaluate(
-        (element) => element === document.activeElement,
-      );
-      if (isThere) return;
-    }
-    throw new Error('Never reached it by pressing Tab.');
   }
 });

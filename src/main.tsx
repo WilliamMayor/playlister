@@ -5,18 +5,15 @@ import '@fontsource-variable/figtree/wght.css';
 import './styles/tokens.css';
 import './styles/components.css';
 import { App } from './App.tsx';
-import { createMusicService, defaultMode } from './music/createMusicService.ts';
-import { createStores } from './stores.ts';
+import { createVisit } from './visit.ts';
 
-const developerToken = import.meta.env.VITE_APPLE_MUSIC_TOKEN;
-const service = createMusicService(defaultMode(developerToken), developerToken);
-const stores = createStores(service);
+const visit = createVisit(import.meta.env.VITE_APPLE_MUSIC_TOKEN);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root element.');
 
 createRoot(root).render(
   <StrictMode>
-    <App stores={stores} />
+    <App visit={visit} />
   </StrictMode>,
 );
