@@ -1,0 +1,10 @@
+# Secrets. The Apple private key must never be committed.
+*.p8
+.env*
+
+# Dependencies and output
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
