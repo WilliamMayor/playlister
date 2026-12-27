@@ -27,6 +27,14 @@ test('gives back what was saved', () => {
   expect(loadPicks(storage, 'demo')).toEqual(picks);
 });
 
+test('remembers which songs on an album can’t be played', () => {
+  const storage = memory();
+  const gone = makeSong({ id: 'g', title: 'Gone', unavailable: true });
+  const picks = learnAlbum(addSongs(noPicks, [song]), album, [song, gone]);
+  savePicks(storage, 'apple', picks);
+  expect(loadPicks(storage, 'apple')).toEqual(picks);
+});
+
 test('keeps demo and real picks apart', () => {
   const storage = memory();
   savePicks(storage, 'demo', addSongs(noPicks, [song]));
@@ -52,6 +60,10 @@ describe('starts empty when stored data is damaged', () => {
     ['a wrong type', stored([{ song: { ...good.song, albumTitle: {} } }])],
     ['a damaged playlist', stored([{ ...good, playlist: { id: 1 } }])],
     ['a damaged album', stored([good], [['a', { title: 'x', songIds: 3 }]])],
+    [
+      'damaged unplayable songs',
+      stored([good], [['a', { title: 'x', songIds: [], unplayable: [1] }]]),
+    ],
   ])('%s', (_, text) => {
     expect(loadPicks(memory({ [KEY]: text }), 'demo')).toEqual(noPicks);
   });

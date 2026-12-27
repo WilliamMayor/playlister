@@ -30,12 +30,14 @@ export function AlbumScreen({ album }: { album: Album }) {
   } = useLoad(load, loaded.albumSongs, album.id);
 
   const isLoading = !songs && !failure;
+  const playable = songs?.filter(({ unavailable }) => !unavailable);
   const status = isLoading
     ? 'Loading songs…'
-    : songs?.length === 0
+    : playable?.length === 0
       ? 'This album has no songs Playlister can use.'
       : songs &&
-        [album.releaseYear, count(songs.length, 'song')]
+        playable &&
+        [album.releaseYear, songCount(songs.length, playable.length)]
           .filter(Boolean)
           .join(' · ');
   useEffect(() => {
@@ -54,7 +56,7 @@ export function AlbumScreen({ album }: { album: Album }) {
           <h1 tabIndex={-1}>{album.title}</h1>
           <ArtistName name={album.artist} />
           {status && <p className="muted">{status}</p>}
-          {songs && songs.length > 0 && (
+          {songs && playable && playable.length > 0 && (
             <div className="btns">
               <WholeAlbumButton album={album} songs={songs} />
             </div>
@@ -66,6 +68,13 @@ export function AlbumScreen({ album }: { album: Album }) {
       {songs && <Discs songs={songs} />}
     </>
   );
+}
+
+function songCount(total: number, playable: number): string {
+  const songs = count(total, 'song');
+  const left = total - playable;
+  if (left === 0) return songs;
+  return `${songs}, ${left.toLocaleString('en-GB')} can’t be played`;
 }
 
 /** An album doesn't come with its artist's ID, so this searches instead. */
@@ -88,15 +97,19 @@ interface WholeAlbumButtonProps {
 
 function WholeAlbumButton({ album, songs }: WholeAlbumButtonProps) {
   const { picks } = useStores();
-  const { state, picked } = albumStatus(useStore(picks).picks, album);
-  const total = songs.length;
+  const { picked } = albumStatus(useStore(picks).picks, album);
+  const playable = songs.filter(({ unavailable }) => !unavailable);
+  const total = new Set(playable.map(({ id }) => id)).size;
+  // "All" would be wrong if some can't be played.
+  const isWhole = playable.length === songs.length && total > 1;
   const other = total - picked;
-  const isAll = state === 'all';
+  // The status can go by Apple's track count, which includes unplayable songs.
+  const isAll = picked >= total;
   const Icon = isAll ? Check : Plus;
   const label = isAll
-    ? `${total === 1 ? '1' : `All ${total}`} added. Remove`
-    : state === 'none'
-      ? `Add ${total === 1 ? '' : 'all '}${count(total, 'song')}`
+    ? `${isWhole ? 'All ' : ''}${total} added. Remove`
+    : picked === 0
+      ? `Add ${isWhole ? 'all ' : ''}${count(total, 'song')}`
       : `Add the other ${other === 1 ? 'song' : count(other, 'song')}`;
   return (
     <button

@@ -134,3 +134,32 @@ describe('rows', () => {
     ]);
   });
 });
+
+describe('an album with a song that can’t be played', () => {
+  const gone = { ...second, unavailable: true };
+  const known = learnAlbum(noPicks, album, [first, gone, third]);
+
+  test('never picks that song', () => {
+    expect(ids(addSongs(known, [first, gone, third]))).toEqual(['h1', 'h3']);
+    expect(addSongs(known, [gone])).toBe(known);
+  });
+
+  test('is all picked without it, and says which it was', () => {
+    expect(albumStatus(known, album)).toMatchObject({
+      state: 'none',
+      total: 2,
+      unplayable: ['Anchor'],
+    });
+    const some = addSongs(known, [first]);
+    expect(albumStatus(some, album)).toMatchObject({ state: 'some', total: 2 });
+    const all = addSongs(some, [third]);
+    expect(albumStatus(all, album)).toMatchObject({ state: 'all', picked: 2 });
+  });
+
+  test('is not called whole, and its row says what was left out', () => {
+    const [part] = pickRows(addSongs(known, [first]));
+    expect(part?.unplayable).toEqual([]);
+    const [row] = pickRows(addSongs(known, [first, third]));
+    expect(row).toMatchObject({ detail: '2 songs', unplayable: ['Anchor'] });
+  });
+});

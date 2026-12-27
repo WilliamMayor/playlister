@@ -99,6 +99,8 @@ function isAlbumEntry(value: unknown): value is [string, KnownAlbum] {
     isRecord(album) &&
     isString(album.title) &&
     Array.isArray(album.songIds) &&
-    album.songIds.every(isString)
+    album.songIds.every(isString) &&
+    (album.unplayable === undefined ||
+      (Array.isArray(album.unplayable) && album.unplayable.every(isString)))
   );
 }

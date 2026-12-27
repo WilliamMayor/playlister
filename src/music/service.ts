@@ -46,9 +46,10 @@ export interface MusicService {
   signIn(): Promise<void>;
   signOut(): Promise<void>;
 
+  /** May include songs marked `unavailable`. */
   search(term: string, options?: RequestOptions): Promise<SearchResults>;
   getArtistAlbums(artistId: string, options?: ListOptions): Promise<Album[]>;
-  /** In album order. */
+  /** In album order. May include songs marked `unavailable`. */
   getAlbumSongs(albumId: string, options?: ListOptions): Promise<Song[]>;
 
   getLibraryPlaylists(options?: ListOptions): Promise<Playlist[]>;

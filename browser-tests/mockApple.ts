@@ -8,6 +8,8 @@ export interface MockApple {
   /** For each personal request, such as reading her playlists. */
   personalStatus: number;
   catalogStatus: number;
+  /** Of the three songs in the catalogue, the ones Apple won't play. */
+  unplayable: number[];
   /**
    * Answers a request about her library, which is otherwise empty. `path`
    * includes the query.
@@ -22,7 +24,7 @@ export interface MockApple {
   created: { name: string; songIds: string[] }[];
 }
 
-const song = (index: number) => ({
+const song = (index: number, isPlayable: boolean) => ({
   id: `90${index}`,
   type: 'songs',
   attributes: {
@@ -31,7 +33,7 @@ const song = (index: number) => ({
     albumName: 'Real Album',
     discNumber: 1,
     trackNumber: index,
-    playParams: { id: `90${index}`, kind: 'song' },
+    ...(isPlayable && { playParams: { id: `90${index}`, kind: 'song' } }),
   },
 });
 const album = {
@@ -44,14 +46,14 @@ const album = {
   },
 };
 
-function usualReply({ pathname }: URL): object {
+function usualReply({ pathname }: URL, unplayable: number[]): object {
+  const songs = {
+    data: [1, 2, 3].map((index) => song(index, !unplayable.includes(index))),
+  };
   if (pathname.endsWith('/search')) {
-    const songs = { data: [song(1), song(2), song(3)] };
     return { results: { albums: { data: [album] }, songs } };
   }
-  if (pathname.endsWith('/tracks')) {
-    return { data: [song(1), song(2), song(3)] };
-  }
+  if (pathname.endsWith('/tracks')) return songs;
   return { data: [] };
 }
 
@@ -60,6 +62,7 @@ export async function mockApple(page: Page): Promise<MockApple> {
   const mock: MockApple = {
     personalStatus: 200,
     catalogStatus: 200,
+    unplayable: [],
     signInWindow: 'accept',
     signOutWorks: true,
     createStatus: 201,
@@ -86,7 +89,7 @@ export async function mockApple(page: Page): Promise<MockApple> {
     if (route.request().method() === 'POST') return create(route, mock);
     const isPersonal = url.pathname.startsWith('/v1/me/');
     let status = isPersonal ? mock.personalStatus : mock.catalogStatus;
-    let json = usualReply(url);
+    let json = usualReply(url, mock.unplayable);
     if (isPersonal && status === 200 && mock.respond) {
       const reply = await mock.respond(url.pathname + url.search);
       if (typeof reply === 'number') status = reply;

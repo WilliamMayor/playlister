@@ -12,13 +12,14 @@ interface SongRowProps {
 
 export function SongRow({ song, detail, children }: SongRowProps) {
   return (
-    <li className="row">
+    <li className={`row ${song.unavailable ? 'row--off' : ''}`}>
       {children}
       <span className="row__text">
         <span className="name">{song.title}</span>
         <span className="sub">{detail}</span>
+        {song.unavailable && <span className="sub">Can’t be played</span>}
       </span>
-      <SongButton song={song} />
+      {!song.unavailable && <SongButton song={song} />}
     </li>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { count, waitInWords } from './words.ts';
+import { count, unplayableWords, waitInWords } from './words.ts';
 
 test('counts', () => {
   expect(count(1, 'song')).toBe('1 song');
@@ -16,4 +16,13 @@ test.each([
   [300, '5 minutes'],
 ])('%i seconds is about %s', (seconds, words) => {
   expect(waitInWords(seconds)).toBe(words);
+});
+
+test.each([
+  [['Anchor'], '“Anchor” can’t be played.'],
+  [[''], '“Untitled song” can’t be played.'],
+  [['Anchor', 'Gulls'], '2 songs can’t be played: “Anchor” and “Gulls”.'],
+  [['A', 'B', 'C'], '3 songs can’t be played: “A”, “B” and “C”.'],
+])('names every song that can’t be played: %j', (titles, words) => {
+  expect(unplayableWords(titles)).toBe(words);
 });
