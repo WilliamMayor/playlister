@@ -176,6 +176,26 @@ button {
 .add--on:hover {
   background: var(--color-accent-hover);
 }
+/* Fetching an album's songs: a turning ring round a cross. Pressing it stops. */
+.add--wait {
+  position: relative;
+  border-color: var(--color-line);
+}
+.add--wait::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 3px solid transparent;
+  border-top-color: var(--color-accent);
+  border-right-color: var(--color-accent);
+  border-radius: inherit;
+  animation: turn 900ms linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .add--plain {
   border-color: transparent;
   background: none;
@@ -277,6 +297,10 @@ main {
   border-radius: 2px;
   background: oklch(var(--album-l) var(--album-c) var(--h));
   transition: transform var(--duration-move) var(--ease-out);
+}
+/* A song with no known album: neutral, not a colour that suggests one */
+.strip .strip__none {
+  background: var(--color-control);
 }
 .strip--many {
   gap: 0;
@@ -484,6 +508,11 @@ main {
 .album .name:focus-visible {
   outline-offset: -2px;
 }
+@media (max-width: 22rem) {
+  .album .name {
+    font-size: var(--text-sm);
+  } /* so that ordinary words fit beside the button */
+}
 a.name:hover {
   text-decoration: underline;
 }
@@ -531,7 +560,8 @@ a.name:hover {
   background: var(--color-danger-soft);
 }
 .note--bad > .icon,
-.err {
+.err,
+.sub.err {
   color: var(--color-danger);
 }
 .note > div {
@@ -628,6 +658,19 @@ progress {
 }
 .toast span {
   flex: 1;
+}
+.toast > span {
+  min-width: 0;
+  max-height: calc(2em * var(--leading-body)); /* two lines at most */
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Room to scroll the focused control clear of the message */
+html:has(.toast) {
+  scroll-padding-bottom: 12.5rem;
+}
+.has-tray:has(.toast) .foot {
+  padding-bottom: 12rem;
 }
 .toast button {
   min-width: var(--target);
@@ -734,6 +777,7 @@ progress {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .add--wait::after,
   .skel {
     animation: none;
   }

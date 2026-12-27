@@ -146,6 +146,8 @@ let picks = [
 let order = mix(picks),
   toast = '',
   undo = null,
+  waiting = -1, // album whose songs are being fetched
+  failed = -1, // album that could not be fetched
   name = '27 Dec shuffle';
 const has = (s) => picks.includes(s);
 const btn = (label, go, kind = '') =>
@@ -154,6 +156,10 @@ const addBtn = (s) =>
   `<button class="add ${has(s) ? 'add--on' : ''}" type="button" data-song="${s.a}.${s.n}" aria-label="${has(s) ? 'Remove' : 'Add'} ${s.title}">${icon(has(s) ? 'check' : 'plus')}</button>`;
 const addAlb = (a) => {
   const all = a.songs.every(has);
+  if (a.i === waiting)
+    return `<button class="add add--wait" type="button" aria-label="Stop adding ${a.name}">${icon('x')}</button>`;
+  if (!all && a.songs.some(has))
+    return `<button class="add" type="button" data-album="${a.i}" aria-label="Add the rest of ${a.name}">${icon('plus')}</button>`;
   return `<button class="add ${all ? 'add--on' : ''}" type="button" data-album="${a.i}" aria-label="${all ? 'Remove' : 'Add'} all ${a.songs.length} songs on ${a.name}">${icon(all ? 'check' : 'plus')}</button>`;
 };
 const row = (s, lead = cover(alb(s).h, s.a), end = addBtn(s), full = true) =>
@@ -189,8 +195,18 @@ const tabs = (c) =>
   `<nav aria-label="Find music"><div class="tabs"><a href="#search" ${c ? '' : 'aria-current="page"'}>Search</a><a href="#playlists" ${c ? 'aria-current="page"' : ''}>Your playlists</a></div></nav>`;
 const field = (v) =>
   `<h1 class="vh" tabindex="-1">Find music</h1>${tabs(0)}<div class="field"><label class="vh" for="q">Search artists, albums and songs</label>${icon('search')}<input id="q" type="search" value="${v}" placeholder="Artists, albums and songs" autocomplete="off">${v ? `<button class="add add--plain" type="button" aria-label="Clear search">${icon('x')}</button>` : ''}</div>`;
+const partly = (a) => {
+  if (a.i === failed)
+    return `<span class="sub err">Not added. You seem to be offline.</span>`;
+  const n = a.songs.filter(has).length;
+  return n && n < a.songs.length
+    ? `<span class="sub">${n} of ${a.songs.length} added</span>`
+    : '';
+};
 const albumCard = (a) =>
-  `<li class="album"><a href="#album" aria-hidden="true" tabindex="-1">${cover(a.h, a.i, 'cover--fill')}</a><div class="album__foot"><div><a class="name" href="#album">${a.name}</a><span class="sub">${a.artist}</span></div>${addAlb(a)}</div></li>`;
+  `<li class="album"><a href="#album" aria-hidden="true" tabindex="-1">${cover(a.h, a.i, 'cover--fill')}</a><div class="album__foot"><div><a class="name" href="#album">${a.name}</a><span class="sub">${a.artist}</span>${partly(a)}</div>${addAlb(a)}</div></li>`;
+const albumHead = (a, extra = '') =>
+  `<div class="head">${cover(a.h, a.i, 'cover--lg')}<div class="stack" style="--stack:var(--space-2)"><h1 tabindex="-1">${a.name}</h1><p>${a.artist}</p>${extra}</div></div>`;
 const back = (to, label) =>
   `<a class="back" href="#${to}">${icon('back')} ${label}</a>`;
 const signedOutWelcome = (extra = '', noToken = false) => ({
@@ -206,13 +222,26 @@ const signedOutWelcome = (extra = '', noToken = false) => ({
 });
 const saveBar = (save = 'Save playlist', dis = false) =>
   `<div class="tray"><div class="tray__in"><div class="btns">${dis ? '' : `<button class="btn" type="button" data-again>Shuffle again</button>`}<button class="btn btn--primary" type="button" ${dis ? 'aria-disabled="true"' : 'data-go="saved"'}>${save}</button></div></div></div>`;
-const shuffle = ({ top = '', saving = false, err = '' } = {}) => ({
+// Always true, whatever the shuffle does. See "Shuffle" in the brief.
+const spacing = (l) => {
+  const g = gap(l);
+  if (l.every((s) => s.a === l[0].a))
+    return `${l.length} songs from one album, mixed.`;
+  if (g === Infinity || g === 1) return `${l.length} songs, mixed.`;
+  return `${l.length} songs. Songs from the same album are ${g === 2 ? 'never next to each other' : `always at least ${g} apart`}.`;
+};
+const shuffle = ({
+  top = '',
+  saving = false,
+  err = '',
+  order: list = order,
+} = {}) => ({
   cls: 'has-tray',
   html: `${back('picks', 'Your picks')}<div class="split split--shuffle"><div class="stack">
-  <h1 tabindex="-1">Here’s your mix</h1><p>${order.length} songs. ${gap(order) > 2 ? `Songs from the same album are always at least ${gap(order)} apart.` : 'Songs from the same album are as far apart as this mix allows.'}</p>${strip(order)}
+  <h1 tabindex="-1">Here’s your mix</h1><p>${spacing(list)}</p>${strip(list)}
   ${top}<div class="stack" style="--stack:var(--space-1)"><label for="pn"><strong>Playlist name</strong></label><input class="input" id="pn" value="${err ? '' : name}" ${err ? 'aria-invalid="true" aria-describedby="pe ph"' : 'aria-describedby="ph"'}>${err ? `<p class="err small" id="pe"><strong>Give your playlist a name so you can find it later.</strong></p>` : ''}<p class="small muted" id="ph">This saves as a new playlist. Your other playlists stay as they are.</p></div>
   <details><summary>1 repeat left out ${icon('down')}</summary><p class="small">“Wildflower Motorway” is on both Wildflower Motorway and The Best of June & the Lanterns. You’ll hear it once.</p></details>${saveBar(saving ? 'Saving…' : 'Save playlist', saving)}</div>
-  <div><h2 class="vh">Song order</h2><ol>${order.map((s, i) => row(s, `<span class="num">${i + 1}</span>${cover(alb(s).h, s.a)}`, '')).join('')}</ol></div></div>`,
+  <div><h2 class="vh">Song order</h2><ol>${list.map((s, i) => row(s, `<span class="num">${i + 1}</span>${cover(alb(s).h, s.a)}`, '')).join('')}</ol></div></div>`,
 });
 const lists = ['Sunday roast', 'Road trip', '20 Dec shuffle'];
 
@@ -322,9 +351,55 @@ const S = {
       const a = A[2],
         n = a.songs.filter(has).length;
       return find(
-        `${back('search', 'Search')}<div class="head">${cover(a.h, 2, 'cover--lg')}<div class="stack" style="--stack:var(--space-2)"><h1 tabindex="-1">${a.name}</h1><p><a href="#artist">${a.artist}</a></p><p class="muted">${a.year} · ${a.songs.length} songs</p>${n === a.songs.length ? `<div class="btns"><button class="btn" type="button" data-album="2">${icon('check')} All ${n} added. Remove</button></div>` : `<div class="btns"><button class="btn btn--primary" type="button" data-album="2">${icon('plus')} ${n ? `Add the other ${a.songs.length - n} songs` : `Add all ${a.songs.length} songs`}</button></div>`}</div></div><ol>${a.songs.map((s) => row(s, `<span class="num">${s.n}</span>`, addBtn(s), false)).join('')}</ol>`,
+        `${back('search', 'Search')}<div class="head">${cover(a.h, 2, 'cover--lg')}<div class="stack" style="--stack:var(--space-2)"><h1 tabindex="-1">${a.name}</h1><p><a href="#search">${a.artist}<span class="vh">, search for this artist</span></a></p><p class="muted">${a.year} · ${a.songs.length} songs</p>${n === a.songs.length ? `<div class="btns"><button class="btn" type="button" data-album="2">${icon('check')} All ${n} added. Remove</button></div>` : `<div class="btns"><button class="btn btn--primary" type="button" data-album="2">${icon('plus')} ${n ? `Add the other ${a.songs.length - n} songs` : `Add all ${a.songs.length} songs`}</button></div>`}</div></div><ol>${a.songs.map((s) => row(s, `<span class="num">${s.n}</span>`, addBtn(s), false)).join('')}</ol>`,
       );
     },
+  ],
+  'album-adding': [
+    'Artist: adding an album (waiting)',
+    () => {
+      waiting = 4;
+      const r = S.artist[1]();
+      waiting = -1;
+      return r;
+    },
+  ],
+  'album-add-failed': [
+    'Artist: an album could not be added',
+    () => {
+      failed = 4;
+      const r = S.artist[1]();
+      failed = -1;
+      return r;
+    },
+  ],
+  'artist-loading': [
+    'Artist: loading',
+    () =>
+      find(
+        `${back('search', 'Search')}<div class="stack"><h1 tabindex="-1">June & the Lanterns</h1><p role="status" class="muted">Loading albums…</p></div><ul class="albums" aria-hidden="true">${'<li><span class="skel" style="display:block;aspect-ratio:1"></span></li>'.repeat(6)}</ul>`,
+      ),
+  ],
+  'album-loading': [
+    'Album: loading',
+    () =>
+      find(
+        `${back('search', 'Search')}${albumHead(A[2], '<p role="status" class="muted">Loading songs…</p>')}<ul aria-hidden="true">${"<li class='row'><span class='skel' style='width:60%;height:1rem'></span></li>".repeat(6)}</ul>`,
+      ),
+  ],
+  'album-offline': [
+    'Album: offline',
+    () =>
+      find(
+        `${back('search', 'Search')}${albumHead(A[2])}${note('You’re offline', 'Your picks are safe. Try again when you’re back online.', btn('Try again'))}`,
+      ),
+  ],
+  'album-busy': [
+    'Album: too many requests',
+    () =>
+      find(
+        `${back('search', 'Search')}${albumHead(A[2])}${note('Apple is asking us to slow down', 'Your picks are safe. Wait a minute, then try again.', btn('Try again'), false)}`,
+      ),
   ],
   playlists: [
     'Your playlists',
@@ -345,6 +420,13 @@ const S = {
     () =>
       find(
         `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('Added 209 songs from “Road trip”', '2 were already in your picks. 3 can’t be used because they’re no longer on Apple Music:', '', false)}<ul>${['Slow Weather (Demo)', 'Postcards (Live 2011)', 'Untitled 4'].map((t) => `<li class="row"><span class="row__text"><span class="name">${t}</span><span class="sub">No longer available</span></span></li>`).join('')}</ul>`,
+      ),
+  ],
+  'playlist-failed': [
+    'Your playlists: adding failed',
+    () =>
+      find(
+        `<h1 class="vh" tabindex="-1">Your playlists</h1>${tabs(1)}${note('“Road trip” wasn’t added', 'You seem to be offline. Your picks haven’t changed. Try again when you’re back online.', btn('Try again'))}`,
       ),
   ],
   'playlist-empty': [
@@ -376,6 +458,7 @@ const S = {
     'Shuffle: mostly one album',
     () =>
       shuffle({
+        order: mix([...A[0].songs, ...A[2].songs.slice(0, 3)]),
         top: note(
           'Mostly one album',
           'More than half of these songs are from Harbour Lights, so a few will play close together. Adding other music spreads them out.',
@@ -393,6 +476,27 @@ const S = {
         top: note(
           'Your playlist wasn’t saved',
           'You seem to be offline. This mix and its name are still here, so you can save again when you’re back online.',
+        ),
+      }),
+  ],
+  'save-busy': [
+    'Shuffle: Apple refused, too many requests',
+    () =>
+      shuffle({
+        top: note(
+          'Your playlist wasn’t saved',
+          'Apple is asking us to slow down. Wait a minute, then save again. This mix and its name are still here.',
+        ),
+      }),
+  ],
+  'save-nosub': [
+    'Shuffle: no subscription',
+    () =>
+      shuffle({
+        top: note(
+          'Your playlist wasn’t saved',
+          'This account has no Apple Music subscription, and Playlister needs one to save. If you subscribe with a different Apple account, sign in with that one. This mix and its name will still be here.',
+          btn('Use a different account'),
         ),
       }),
   ],
