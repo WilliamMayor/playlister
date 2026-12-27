@@ -109,6 +109,7 @@ test('adding a playlist takes the place of what was said about reshuffling', asy
   page,
 }) => {
   await page.goto('./#playlists');
+  await expect(button(page, 'Reshuffle Quiet Sunday')).toBeVisible();
   apple.override = () => 'offline';
   await button(page, 'Reshuffle Quiet Sunday').click();
   await expect(message(page, '“Quiet Sunday” wasn’t reshuffled')).toBeVisible();

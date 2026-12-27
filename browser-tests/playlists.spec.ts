@@ -20,6 +20,8 @@ test.describe('adding a playlist', () => {
     await page
       .getByRole('link', { name: 'Your playlists', exact: true })
       .click();
+    // Tests that make every request fail would otherwise catch the list's too.
+    await expect(button(page, 'Add Quiet Sunday')).toBeVisible();
   });
 
   test('adding a playlist, then the same one again', async ({ page }) => {
