@@ -1,5 +1,5 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { checkFaults, sizes, tabTo } from './accessibility.ts';
 import {
   type MockItunes,
   manyAlbums,
@@ -478,68 +478,51 @@ test.describe('accessibility', () => {
         collectionName: long,
       }));
     await openWithResults(page);
-    await check(page);
+    await checkFaults(page);
     await page.getByRole('link', { name: long, exact: true }).nth(1).click();
     await expect(button(page, 'Add all 8 songs')).toBeVisible();
-    await check(page);
+    await checkFaults(page);
 
     itunes.override = () => [];
     await page.getByRole('link', { name: 'search for this artist' }).click();
     await search(page, `lantrens${long}`);
     await expect(page.getByRole('heading', { name: 'Nothing' })).toBeVisible();
-    await check(page);
+    await checkFaults(page);
   });
 
-  const sizes = {
-    'a small phone': { width: 320, height: 568 },
-    // A 1280px window at 200% zoom.
-    '200% zoom': { width: 640, height: 400 },
-    desktop: { width: 1280, height: 800 },
-  };
   for (const [name, viewport] of Object.entries(sizes)) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`no faults on ${name}, ${colorScheme}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto('./');
-        await check(page);
+        await checkFaults(page);
 
         await openWithResults(page);
         await button(page, 'Add all 6 songs on Night Bus').click();
         await expect(toast(page)).toBeVisible();
-        await check(page);
+        await checkFaults(page);
 
         itunes.override = () => 'offline';
         await button(page, 'Add all 8 songs on Harbour Lights').click();
         await expect(page.locator('.err')).toBeVisible();
         await page.getByRole('link', { name: 'June & the Lanterns' }).click();
         await expect(page.getByRole('alert')).toBeVisible();
-        await check(page);
+        await checkFaults(page);
 
         itunes.override = undefined;
         await button(page, 'Try again').click();
         await page.getByRole('link', { name: 'Wildflower Motorway' }).click();
         await expect(button(page, 'Add all 7 songs')).toBeVisible();
-        await check(page);
+        await checkFaults(page);
 
         await page.goto('./#picks');
         await expect(
           page.getByRole('heading', { name: 'Your picks' }),
         ).toBeVisible();
-        await check(page);
+        await checkFaults(page);
       });
     }
-  }
-
-  async function check(page: Page) {
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(violations.map(({ id, nodes }) => [id, nodes[0]?.html])).toEqual([]);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
   }
 
   for (const [name, viewport] of Object.entries(sizes)) {
@@ -565,30 +548,5 @@ test.describe('accessibility', () => {
       await expect(toast(page)).toContainText('Put back');
       await expect(add).toBeVisible();
     });
-  }
-
-  /** Tabs until `target` has focus, checking nothing covers any stop. */
-  async function tabTo(page: Page, target: ReturnType<typeof button>) {
-    for (let presses = 0; presses < 80; presses++) {
-      await page.keyboard.press('Tab');
-      const covered = await page.evaluate(() => {
-        const focused = document.activeElement;
-        if (!focused || focused === document.body) return 'nothing focused';
-        const { left, top, width, height } = focused.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          left + width / 2,
-          top + height / 2,
-        );
-        return hit && (focused.contains(hit) || hit.contains(focused))
-          ? ''
-          : focused.outerHTML.slice(0, 200);
-      });
-      expect(covered).toBe('');
-      const isThere = await target.evaluate(
-        (element) => element === document.activeElement,
-      );
-      if (isThere) return;
-    }
-    throw new Error('Never reached it by pressing Tab.');
   }
 });

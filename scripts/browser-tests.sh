@@ -12,6 +12,11 @@ if [ ! -f dist/index.html ]; then
   exit 1
 fi
 
+# A second build, for tests of Apple Music with Apple mocked. The token is only
+# there to switch it on, and must not be a real one.
+VITE_APPLE_MUSIC_TOKEN=not-a-real-token \
+  npx --no-install vite build --outDir dist-apple --logLevel warn
+
 # The image must match the installed Playwright version exactly.
 version=$(node -p "require('@playwright/test/package.json').version")
 

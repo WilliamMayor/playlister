@@ -14,7 +14,7 @@ Run `npm ci` first: each git worktree needs its own `node_modules`. If `npm` isn
 | `npm test -- src/music` | Unit tests under one path |
 | `npm run build && npm run test:browser -- -g "name"` | Browser tests matching a name |
 
-Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
+Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. For a test signed in to Apple Music, use `mockApple.ts` and its `appleUrl`; the script makes that build itself. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
 
 `@playwright/test` is pinned to an exact version because it must match the container image. Upgrading it means pulling the new image (about 3 GB).
 
@@ -27,7 +27,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/stores.ts` | Creates what the screens share. Read it with `useStores()` and `useStore(store)` |
 | `src/store.ts` | A tiny value holder that React can follow. No state library |
 | `src/router.ts` | Screens live after the `#`: `parseHash`, `hashFor`, and scroll positions for Back |
-| `src/screens/` | One file per screen. `Placeholders.tsx` holds those still to come (#dht, #y6h) |
+| `src/screens/` | One file per screen. `Placeholders.tsx` holds the one still to come (#dht) |
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
@@ -40,7 +40,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
-| `browser-tests/` | Playwright tests. `mockItunes.ts` stands in for Apple |
+| `browser-tests/` | Playwright tests. `mockItunes.ts` stands in for Apple's search, and `mockApple.ts` for Apple Music |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |
