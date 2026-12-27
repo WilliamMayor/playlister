@@ -168,6 +168,16 @@ test('a long playlist shows progress, and can be stopped', async ({ page }) => {
   );
   await expect(button(page, 'Shuffle 3 songs')).toBeVisible();
 
+  // So does Clear all, which can still be undone.
+  release = undefined;
+  await button(page, 'Reshuffle Long').click();
+  await expect(button(page, 'Stop reshuffling Long')).toBeVisible();
+  await button(page, 'Clear all').click();
+  await expect(message(page, 'Reshuffling “Long”')).toBeHidden();
+  await expect(toast(page)).toContainText('Cleared 3 songs');
+  await button(page, 'Undo').click();
+  await expect(button(page, 'Shuffle 3 songs')).toBeVisible();
+
   // Leaving stops it too, and the next screen says so, once.
   release = undefined;
   await button(page, 'Reshuffle Long').click();

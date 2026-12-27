@@ -679,6 +679,10 @@ details summary {
 details summary::-webkit-details-marker {
   display: none;
 }
+/* Room for the focus outline. */
+details summary + * {
+  margin-top: var(--space-2);
+}
 details[open] summary .icon {
   transform: rotate(180deg);
 }

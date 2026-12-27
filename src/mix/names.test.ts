@@ -74,7 +74,9 @@ describe('the suggested name for a playlist with a date in its own', () => {
     expect(from('27 Dec shuffle 2', ['27 Dec shuffle'], today)).toBe(
       '27 Dec shuffle 3',
     );
+    expect(from('27 Dec shuffle 2', [], today)).toBe('27 Dec shuffle 3');
     expect(from('Road trip 27 Dec', [], today)).toBe('Road trip 27 Dec 2');
+    expect(from('Road trip 27 Dec 2', [], today)).toBe('Road trip 27 Dec 3');
     expect(from('Road trip', ['Road trip 27 Dec'], today)).toBe(
       'Road trip 27 Dec 2',
     );

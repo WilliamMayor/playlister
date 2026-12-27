@@ -246,6 +246,20 @@ describe('her picks and mix stay as they were', () => {
     expect(app.reshuffle.get()).toBeUndefined();
   });
 
+  test('when she clears her picks, which can still be undone', async () => {
+    const before = snapshot();
+    const call = app.start();
+    app.reshuffle.cancel();
+    app.picks.clear();
+    expect(call.signal?.aborted).toBe(true);
+    expect(app.reshuffle.get()).toBeUndefined();
+    await call.reply(songs(3));
+    expect(app.shown).toEqual([]);
+    expect(app.pickedIds()).toEqual([]);
+    app.picks.undo();
+    expectUnchanged({ ...before, notice: { text: 'Put back' } });
+  });
+
   test('when she signs out, which needs no message', async () => {
     const before = snapshot();
     const call = app.start();

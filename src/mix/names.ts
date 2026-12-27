@@ -28,7 +28,10 @@ export function suggestName(
     ? `${date} shuffle`
     : `${source.name.replace(dateAtEnd, '')} ${date}`;
   // It may have been saved in another browser, so `used` may not have it.
-  return unusedName(name, [...used, source.name]);
+  const taken = [...used, source.name];
+  // "14 Jan shuffle 2" was numbered because "14 Jan shuffle" was taken.
+  if (source.name.startsWith(`${name} `)) taken.push(name);
+  return unusedName(name, taken);
 }
 
 /** Adds a number, or raises the one it has, until it is unlike any other. */

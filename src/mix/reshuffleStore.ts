@@ -51,6 +51,11 @@ export interface ReshuffleStore extends ReadableStore<Reshuffle | undefined> {
   start(playlist: Playlist): void;
   /** For when she asks. Says that it was stopped. */
   stop(): void;
+  /**
+   * For when she clears her picks. Says nothing, because clearing them has its
+   * own message, with an Undo that a new mix would take away.
+   */
+  cancel(): void;
   /** Forgets what came of the last one. */
   dismiss(): void;
   /**
@@ -146,6 +151,9 @@ export function createReshuffleStore(
     },
     stop() {
       stop(false);
+    },
+    cancel() {
+      if (request) end(undefined);
     },
     dismiss() {
       if (!request) store.set(undefined);
