@@ -26,7 +26,7 @@ function setUp() {
     fail(error: unknown): Promise<void>;
   }[] = [];
   const service = {
-    ...createFakeMusicService({ mode: 'apple' }),
+    ...createFakeMusicService(),
     getPlaylistSongs: (_id: string, options: ListOptions = {}) =>
       new Promise<PlaylistSongs>((resolve, reject) => {
         calls.push({

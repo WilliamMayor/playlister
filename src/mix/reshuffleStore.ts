@@ -63,7 +63,7 @@ export interface ReshuffleStore extends ReadableStore<Reshuffle | undefined> {
    * picks don't change while she is doing something else.
    */
   leaveScreen(): void;
-  /** Call when signing out or leaving the demo. Says nothing. */
+  /** Call when signing out. Says nothing. */
   close(): void;
 }
 

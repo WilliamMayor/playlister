@@ -53,7 +53,6 @@ describe('signing in', () => {
     const listener = vi.fn();
     service.onSignInStateChange(listener);
 
-    expect(service.mode).toBe('apple');
     expect(service.getSignInState()).toBe('checking');
     await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
     expect(service.getSignInState()).toBe('signed-in');
@@ -686,7 +685,6 @@ describe('saving', () => {
     expect(saved).toEqual({
       id: 'p.RB1AAkGsv74Zkl',
       name: 'Mix',
-      simulated: false,
     });
     expect(posts()).toEqual([
       {
@@ -744,7 +742,7 @@ describe('saving', () => {
       });
       const saving = service.createPlaylist({ name: 'Mix', songs: songs(150) });
       await vi.runAllTimersAsync();
-      await expect(saving).resolves.toMatchObject({ simulated: false });
+      await expect(saving).resolves.toMatchObject({ name: 'Mix' });
       expect(posts()).toHaveLength(4);
     },
   );
@@ -771,7 +769,7 @@ describe('saving', () => {
       expect(await saving).toMatchObject({
         failure: {
           kind: 'partial-save',
-          playlist: { id: 'p.RB1AAkGsv74Zkl', name: 'Mix', simulated: false },
+          playlist: { id: 'p.RB1AAkGsv74Zkl', name: 'Mix' },
           saved: given.slice(0, 200),
           unsaved: given.slice(200),
         },

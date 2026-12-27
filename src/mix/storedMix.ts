@@ -1,4 +1,3 @@
-import type { MusicMode } from '../music/service.ts';
 import type { Song } from '../music/types.ts';
 import { isRecord, isSong, isString } from '../picks/storedPicks.ts';
 import type { Duplicate } from '../shuffle/duplicates.ts';
@@ -24,34 +23,28 @@ export interface StoredMix {
 /** Change this if what is stored changes shape. Older data is then ignored. */
 const VERSION = 1;
 
-/** Separate for each mode, as her picks are. */
-const mixKey = (mode: MusicMode) => `playlister:mix:${mode}`;
-export const savingKey = (mode: MusicMode) => `playlister:saving:${mode}`;
+/** See PICKS_KEY about these names. */
+const MIX_KEY = 'playlister:mix:apple';
+export const SAVING_KEY = 'playlister:saving:apple';
 
 /** Kept apart from the mix, because it outlasts it. */
-const leaveOutKey = (mode: MusicMode) => `playlister:leave-out:${mode}`;
+const LEAVE_OUT_KEY = 'playlister:leave-out:apple';
 
 export function saveLeaveOut(
   storage: MixStorage | undefined,
-  mode: MusicMode,
   leaveOut: LeaveOut,
 ): void {
   try {
-    storage?.setItem(leaveOutKey(mode), JSON.stringify(leaveOut));
+    storage?.setItem(LEAVE_OUT_KEY, JSON.stringify(leaveOut));
   } catch {
     // Full or blocked. Her choice still works until the page closes.
   }
 }
 
 /** Leaves nothing out if there is nothing stored, or it is damaged. */
-export function loadLeaveOut(
-  storage: MixStorage | undefined,
-  mode: MusicMode,
-): LeaveOut {
+export function loadLeaveOut(storage: MixStorage | undefined): LeaveOut {
   try {
-    const data: unknown = JSON.parse(
-      storage?.getItem(leaveOutKey(mode)) ?? 'null',
-    );
+    const data: unknown = JSON.parse(storage?.getItem(LEAVE_OUT_KEY) ?? 'null');
     return isLeaveOut(data) ? data : leaveNothingOut;
   } catch {
     return leaveNothingOut;
@@ -60,7 +53,6 @@ export function loadLeaveOut(
 
 export function saveMix(
   storage: MixStorage | undefined,
-  mode: MusicMode,
   { mix, lastSave, ...rest }: StoredMix,
 ): void {
   const data = {
@@ -70,7 +62,7 @@ export function saveMix(
     lastSave: lastSave && { ...lastSave, albums: albumsAsPlaces(lastSave) },
   };
   try {
-    storage?.setItem(mixKey(mode), JSON.stringify(data));
+    storage?.setItem(MIX_KEY, JSON.stringify(data));
   } catch {
     // Full or blocked. The mix still works until the page closes.
   }
@@ -79,10 +71,9 @@ export function saveMix(
 /** Undefined if there is nothing stored, or it is damaged. */
 export function loadMix(
   storage: MixStorage | undefined,
-  mode: MusicMode,
 ): StoredMix | undefined {
   try {
-    const text = storage?.getItem(mixKey(mode));
+    const text = storage?.getItem(MIX_KEY);
     return text ? readStored(JSON.parse(text)) : undefined;
   } catch {
     return undefined;
@@ -92,10 +83,9 @@ export function loadMix(
 /** The name of a playlist whose save had started when the page closed. */
 export function loadSaving(
   storage: MixStorage | undefined,
-  mode: MusicMode,
 ): string | undefined {
   try {
-    return storage?.getItem(savingKey(mode)) || undefined;
+    return storage?.getItem(SAVING_KEY) || undefined;
   } catch {
     return undefined;
   }
@@ -103,12 +93,11 @@ export function loadSaving(
 
 export function storeSaving(
   storage: MixStorage | undefined,
-  mode: MusicMode,
   name: string | undefined,
 ): void {
   try {
-    if (name === undefined) storage?.removeItem(savingKey(mode));
-    else storage?.setItem(savingKey(mode), name);
+    if (name === undefined) storage?.removeItem(SAVING_KEY);
+    else storage?.setItem(SAVING_KEY, name);
   } catch {
     // Without it, a page closed mid-save goes unnoticed. Saving still works.
   }
@@ -158,12 +147,9 @@ function readMix(data: unknown): Mix | undefined {
 function readLastSave(data: unknown): LastSave | undefined {
   if (!isRecord(data)) return undefined;
   const order = readOrder(data);
-  const { name, simulated } = data;
-  if (!order || order.songs.length === 0) return undefined;
-  if (!isName(name) || typeof simulated !== 'boolean') {
-    return undefined;
-  }
-  return { ...order, name, simulated };
+  const { name } = data;
+  if (!order || order.songs.length === 0 || !isName(name)) return undefined;
+  return { ...order, name };
 }
 
 function readOrder({ songs, albums }: Record<string, unknown>) {

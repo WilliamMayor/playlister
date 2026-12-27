@@ -1,6 +1,6 @@
 /**
  * Data shared by the whole app. IDs are opaque: they mean something only to
- * the MusicService that supplied them, so never mix or store them across modes.
+ * the MusicService that supplied them.
  */
 
 export interface Artist {
@@ -70,6 +70,4 @@ export interface NewPlaylist {
 export interface SavedPlaylist {
   id: string;
   name: string;
-  /** True in demo mode, where nothing was saved to Apple Music. */
-  simulated: boolean;
 }

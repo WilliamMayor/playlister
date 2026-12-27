@@ -78,7 +78,7 @@ export interface PicksStore extends ReadableStore<PicksState> {
   /** Fetches the album's songs, then adds them. */
   addAlbum(album: Album): void;
   stopAdding(albumId: string): void;
-  /** Call this when signing out or leaving the demo. */
+  /** Call this when signing out. */
   stopAddingAll(): void;
   /** For an album whose songs are already loaded. */
   addAlbumSongs(album: Album, songs: readonly Song[]): void;
@@ -113,15 +113,12 @@ export interface PicksStore extends ReadableStore<PicksState> {
 }
 
 export function createPicksStore(
-  service: globalThis.Pick<
-    MusicService,
-    'mode' | 'getAlbumSongs' | 'getPlaylistSongs'
-  >,
+  service: globalThis.Pick<MusicService, 'getAlbumSongs' | 'getPlaylistSongs'>,
   storage: PicksStorage | undefined,
   announce: (text: string) => void,
 ): PicksStore {
   const store = createStore<PicksState>({
-    picks: loadPicks(storage, service.mode),
+    picks: loadPicks(storage),
     adding: new Map(),
     failures: new Map(),
     playlistAdd: undefined,
@@ -138,7 +135,7 @@ export function createPicksStore(
 
   function setPicks(picks: Picks, changes: Partial<PicksState> = {}) {
     update({ picks, ...changes });
-    savePicks(storage, service.mode, picks);
+    savePicks(storage, picks);
   }
 
   /** Makes a change she can undo. */
@@ -367,7 +364,7 @@ export function createPicksStore(
       };
     },
     reload() {
-      const picks = loadPicks(storage, service.mode);
+      const picks = loadPicks(storage);
       update({ picks, notice: undefined });
     },
   };

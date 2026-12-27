@@ -13,14 +13,14 @@ import { useVisit } from '../visit.ts';
 
 export function WelcomeScreen() {
   const { service } = useStores();
-  const { canSignIn, tryDemo } = useVisit();
+  const { canSignIn } = useVisit();
   const signInState = useSyncExternalStore(
     service.onSignInStateChange,
     service.getSignInState,
   );
   const [failure, setFailure] = useState<MusicFailure>();
-  // The message is above the button. An effect, because she may be in the demo
-  // by the time a sign-in fails.
+  // The message is above the button. An effect, because another press may
+  // have let her in by the time a sign-in fails.
   useEffect(() => {
     if (failure) scrollTo(0, 0);
   }, [failure]);
@@ -57,9 +57,9 @@ export function WelcomeScreen() {
             Apple Music subscription to save playlists. It doesn’t work with
             other music services.
           </p>
-          <div className="btns">
-            {canSignIn &&
-              (signInState === 'checking' ? (
+          {canSignIn && (
+            <div className="btns">
+              {signInState === 'checking' ? (
                 <button
                   className="btn btn--primary"
                   type="button"
@@ -75,19 +75,13 @@ export function WelcomeScreen() {
                 >
                   Sign in to Apple Music
                 </button>
-              ))}
-            <button
-              className={`btn ${canSignIn ? '' : 'btn--primary'}`}
-              type="button"
-              onClick={tryDemo}
-            >
-              Try the demo
-            </button>
-          </div>
+              )}
+            </div>
+          )}
           <p className="small muted">
             {canSignIn
-              ? 'Playlister reads your playlists so you can start from one, and adds the new ones you save. What you pick stays in this browser and is only sent to Apple. The demo needs no account and saves nothing.'
-              : 'Signing in isn’t switched on for this site yet. The demo has real music to search and does everything except save.'}
+              ? 'Playlister reads your playlists so you can start from one, and adds the new ones you save. What you pick stays in this browser and is only sent to Apple.'
+              : 'Signing in isn’t switched on for this site yet.'}
           </p>
         </div>
         <Comparison />
@@ -125,7 +119,6 @@ interface SignInProblemProps {
 }
 
 function SignInProblem({ failure, onSignIn }: SignInProblemProps) {
-  const { tryDemo } = useVisit();
   const { title, body, isInformation } = failureWords(failure);
   const button = (label: string, onClick: () => void) => (
     <button className="btn" type="button" onClick={onClick}>
@@ -143,13 +136,8 @@ function SignInProblem({ failure, onSignIn }: SignInProblemProps) {
       return (
         <Note
           title={title}
-          actions={
-            <>
-              {/* A refused sign-in has already been signed out. */}
-              {button('Use a different account', onSignIn)}
-              {button('Try the demo', tryDemo)}
-            </>
-          }
+          // A refused sign-in has already been signed out.
+          actions={button('Use a different account', onSignIn)}
         >
           Playlister needs one to save playlists. If you subscribe with a
           different Apple account, sign in with that one.
