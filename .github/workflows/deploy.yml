@@ -35,9 +35,6 @@ jobs:
     permissions:
       contents: read
       pages: read
-    outputs:
-      # Not a secret: it is published in the page.
-      token: ${{ steps.sign.outputs.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,18 +45,24 @@ jobs:
       # Gives the address the site is really served from, custom domain or not.
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - id: sign
+      - name: Sign the token
         env:
           APPLE_MUSIC_PRIVATE_KEY: ${{ secrets.APPLE_MUSIC_PRIVATE_KEY }}
           # Variables, not secrets, because both are readable in the token.
-          # GitHub drops an output that contains a secret, even encoded.
           APPLE_MUSIC_KEY_ID: ${{ vars.APPLE_MUSIC_KEY_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_MUSIC_ORIGIN: ${{ steps.pages.outputs.origin }}
         run: |
           # Without the settings, this names the missing ones and fails.
-          token=$(node scripts/apple-token.ts)
-          echo "token=$token" >> "$GITHUB_OUTPUT"
+          node scripts/apple-token.ts > "$RUNNER_TEMP/apple-token.txt"
+      # A file, because GitHub drops a job output that looks like a secret, and
+      # it took this token for one. It isn't: it is published in the page.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apple-token
+          path: ${{ runner.temp }}/apple-token.txt
+          if-no-files-found: error
+          retention-days: 1
 
   build:
     needs: token
@@ -67,24 +70,28 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      VITE_APPLE_MUSIC_TOKEN: ${{ needs.token.outputs.token }}
     steps:
-      # Without this, a lost token would quietly publish a site nobody can sign in to.
-      - name: Check the token arrived
-        run: |
-          if [ -z "$VITE_APPLE_MUSIC_TOKEN" ]; then
-            echo "::error::The token was signed but did not reach this job."
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: mise.toml
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apple-token
+          path: ${{ runner.temp }}
       - run: npm ci
-      - run: npm run build
+      # Without the check, a lost token would quietly publish a site nobody can sign in to.
+      - name: Build the site
+        run: |
+          VITE_APPLE_MUSIC_TOKEN=$(cat "$RUNNER_TEMP/apple-token.txt")
+          if [ -z "$VITE_APPLE_MUSIC_TOKEN" ]; then
+            echo "::error::The token was signed but did not reach this job."
+            exit 1
+          fi
+          export VITE_APPLE_MUSIC_TOKEN
+          npm run build
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
