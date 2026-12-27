@@ -112,12 +112,21 @@ export function createAppleMusicService(developerToken: string): MusicService {
     // https://developer.apple.com/documentation/applemusicapi/fetch-a-relationship-on-this-resource-by-name-5l22w
     async getPlaylistSongs(playlistId, options) {
       const playlist = `${LIBRARY_PLAYLISTS}/${encodeURIComponent(playlistId)}`;
+      let hasFirstPage = false;
+      const onProgress: ListOptions['onProgress'] = (...progress) => {
+        hasFirstPage = true;
+        options?.onProgress?.(...progress);
+      };
       try {
         // Library songs have no ISRC, so ask for the catalogue song as well.
         const params = { limit: 100, include: 'catalog' };
-        return sortTracks(await readAll(`${playlist}/tracks`, params, options));
+        const tracks = await readAll(`${playlist}/tracks`, params, {
+          ...options,
+          onProgress,
+        });
+        return sortTracks(tracks);
       } catch (error) {
-        if (statusOf(error) !== 404) throw error;
+        if (hasFirstPage || statusOf(error) !== 404) throw error;
         // Apple may answer 404 for a playlist with nothing in it. If the
         // playlist itself is there, it is only empty.
         await session.request(playlist, options);
@@ -141,10 +150,13 @@ function sortTracks(tracks: Resource[]): PlaylistSongs {
   const result: PlaylistSongs = { songs: [], unavailable: [] };
   for (const track of tracks) {
     const match = track.relationships?.catalog?.data?.[0];
-    const { name = '', artistName, playParams } = track.attributes ?? {};
-    if (track.type === 'library-songs' && (match || playParams)) {
-      result.songs.push(toSong(match ?? track));
+    const playable = [match, track].find(
+      (song) => song?.attributes?.playParams,
+    );
+    if (track.type === 'library-songs' && playable) {
+      result.songs.push(toSong(playable));
     } else {
+      const { name = '', artistName } = track.attributes ?? {};
       result.unavailable.push(
         artistName ? { title: name, artist: artistName } : { title: name },
       );

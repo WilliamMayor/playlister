@@ -116,17 +116,24 @@ export function createSession(developerToken: string) {
       : { kind: 'rate-limited' };
   }
 
+  /** What stops a request that needs only the developer token, if anything. */
+  async function findGeneralFailure(
+    kit: MusicKitInstance,
+  ): Promise<MusicFailure | undefined> {
+    try {
+      await kit.api.music('/v1/storefronts/us');
+      return undefined;
+    } catch (error) {
+      return explain(error);
+    }
+  }
+
   /**
    * For her own data, Apple answers 401 both for a bad developer token and for
    * having no subscription. A request that needs only the token settles which.
    */
   async function explainRefusal(kit: MusicKitInstance): Promise<MusicFailure> {
-    try {
-      await kit.api.music('/v1/storefronts/us');
-      return { kind: 'no-subscription' };
-    } catch (error) {
-      return explain(error);
-    }
+    return (await findGeneralFailure(kit)) ?? { kind: 'no-subscription' };
   }
 
   async function explainRequest(
@@ -187,21 +194,29 @@ export function createSession(developerToken: string) {
         ? { kind: 'offline' }
         : { kind: 'sign-in-cancelled' };
     }
-    // She did sign in, but MusicKit then couldn't read her account.
-    return error instanceof TypeError
-      ? { kind: 'offline' }
-      : explainRefusal(kit);
+    // She did sign in, but MusicKit then couldn't read her account. It doesn't
+    // say why, so a brief fault at Apple must not be blamed on her account.
+    if (error instanceof TypeError) return { kind: 'offline' };
+    return (await findGeneralFailure(kit)) ?? { kind: 'unknown' };
   }
 
   /** Some accounts can sign in and still not use Apple Music. */
-  async function checkSubscription(kit: MusicKitInstance) {
+  async function checkSubscription(
+    kit: MusicKitInstance,
+    isNewSignIn: boolean,
+  ) {
     try {
       await kit.api.music(LIBRARY_PLAYLISTS, { limit: 1 });
     } catch (cause) {
       const status = statusOf(cause);
       // Anything else isn't about her account, and later calls will report it.
       if (status !== 401 && status !== 403) return;
-      const failure = await explainRefusal(kit);
+      // authorize() accepts a stored sign-in without checking it, so a 403 may
+      // only mean that it has expired.
+      const failure: MusicFailure =
+        status === 403 && !isNewSignIn
+          ? { kind: 'signed-out' }
+          : await explainRefusal(kit);
       await kit.unauthorize();
       throw new MusicServiceError(failure, { cause });
     }
@@ -209,11 +224,12 @@ export function createSession(developerToken: string) {
 
   async function signIn(): Promise<void> {
     checkToken();
+    // No waiting if it has loaded: the window must open during the click.
+    const kit = music ?? (await load());
+    const isNewSignIn = !kit.isAuthorized;
     const attempt = Symbol('sign-in');
     currentAttempt = attempt;
     try {
-      // No waiting if it has loaded: the window must open during the click.
-      const kit = music ?? (await load());
       lastStatus = 0;
       let cause: unknown;
       try {
@@ -224,7 +240,7 @@ export function createSession(developerToken: string) {
       if (!kit.isAuthorized) {
         throw new MusicServiceError(await explainSignIn(kit, cause), { cause });
       }
-      await checkSubscription(kit);
+      await checkSubscription(kit, isNewSignIn);
     } finally {
       // If the window was blocked, MusicKit never answers. A newer attempt must
       // not have to wait for that one.

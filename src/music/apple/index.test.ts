@@ -144,10 +144,9 @@ describe('signing in', () => {
 
     // MusicKit rejects with only this text, whatever status Apple returned.
     kit.afterSignIn = 'Storefront Country Code error.';
+    // So with a working token there is no telling, and no blaming her account.
     kit.respond = () => ({ data: [] });
-    await expect(service.signIn()).rejects.toMatchObject(
-      failure('no-subscription'),
-    );
+    await expect(service.signIn()).rejects.toMatchObject(failure('unknown'));
     kit.respond = throws(httpError(401));
     await expect(service.signIn()).rejects.toMatchObject(
       failure('token-expired'),
@@ -176,6 +175,30 @@ describe('signing in', () => {
       new Promise(() => {}),
     );
     void service.signIn();
+    await service.signIn();
+    expect(service.getSignInState()).toBe('signed-in');
+  });
+
+  it('finishes checking even if the window is blocked on an early click', async () => {
+    kit = createFakeMusicKit({ signedIn: false });
+    vi.mocked(loadMusicKit).mockResolvedValue(kit.instance);
+    vi.mocked(kit.instance.authorize).mockReturnValue(new Promise(() => {}));
+    const service = createAppleMusicService(validToken);
+    void service.signIn();
+    await vi.waitFor(() => expect(kit.instance.authorize).toHaveBeenCalled());
+    expect(service.getSignInState()).toBe('signed-out');
+  });
+
+  it('asks her to sign in again when a stored sign-in has expired', async () => {
+    const service = await setUp();
+    kit.respond = ({ path }) => {
+      if (path.startsWith('/v1/me/')) throw httpError(403);
+      return { data: [] };
+    };
+    await expect(service.signIn()).rejects.toMatchObject(failure('signed-out'));
+    expect(service.getSignInState()).toBe('signed-out');
+
+    kit.respond = () => libraryPlaylistsResponse;
     await service.signIn();
     expect(service.getSignInState()).toBe('signed-in');
   });
@@ -528,6 +551,31 @@ describe('her library', () => {
     ]);
   });
 
+  it('only uses a version of a song that can be played', async () => {
+    const service = await setUp();
+    const [match] = searchResponse.results.songs.data;
+    const withMatch = (track: object, catalogSong: unknown) => ({
+      ...track,
+      relationships: { catalog: { data: [catalogSong] } },
+    });
+    const unplayable = (item?: { attributes: object }) => ({
+      ...item,
+      attributes: { ...item?.attributes, playParams: undefined },
+    });
+    kit.respond = () => ({
+      data: [
+        withMatch(unplayable(libraryTrack), match),
+        withMatch(libraryTrack, unplayable(match)),
+        withMatch(unplayable(libraryTrack), unplayable(match)),
+      ],
+    });
+    const { songs, unavailable } = await service.getPlaylistSongs('p.1');
+    expect(songs.map(({ id }) => id)).toEqual(['1482041830', 'a.1542568135']);
+    expect(unavailable).toEqual([
+      { title: 'Diaries (From Home)', artist: 'Dirk Maassen' },
+    ]);
+  });
+
   it("lists what can't be used", async () => {
     const service = await setUp();
     kit.respond = () => ({
@@ -561,6 +609,20 @@ describe('her library', () => {
       unavailable: [],
     });
     kit.respond = throws(httpError(404));
+    await expect(service.getPlaylistSongs('p.1')).rejects.toMatchObject(
+      failure('unknown'),
+    );
+  });
+
+  it('fails, rather than calling a playlist empty, when a later page is "not found"', async () => {
+    const service = await setUp();
+    kit.respond = ({ path }) => {
+      if (path.includes('offset')) throw httpError(404);
+      return {
+        data: [libraryTrack],
+        next: '/v1/me/library/playlists/p.1/tracks?offset=100',
+      };
+    };
     await expect(service.getPlaylistSongs('p.1')).rejects.toMatchObject(
       failure('unknown'),
     );
