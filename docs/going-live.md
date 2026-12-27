@@ -4,11 +4,10 @@ How to put Playlister on the web for free, and connect it to Apple Music. You do
 
 | Part | Gets you | Costs |
 |---|---|---|
-| [1. Publish the demo](#1-publish-the-demo) | The site online, in demo mode | Nothing |
-| [2. Get a key from Apple](#2-get-a-key-from-apple) | The three things Apple Music needs | 99 USD a year, or your local price |
-| [3. Switch on Apple Music](#3-switch-on-apple-music) | Real sign-in and saving | Nothing more |
+| [1. Get a key from Apple](#1-get-a-key-from-apple) | The three things Apple Music needs | 99 USD a year, or your local price |
+| [2. Publish the site](#2-publish-the-site) | The site online, with real sign-in and saving | Nothing more |
 
-You can stop after part 1 and come back. Read [Keeping it running](#keeping-it-running) once you finish part 3.
+Read [Keeping it running](#keeping-it-running) once you finish. To try the app before paying for anything, run the demo on your own computer: see the [README](../README.md).
 
 ## How it works
 
@@ -16,27 +15,9 @@ Apple gives you a **private key**, a small `.p8` file. Whoever has it can act as
 
 Each time the site is published, GitHub uses the key to sign a **token**, and puts only the token in the page. Anyone can read the token there, and that is how Apple means it to work. It lasts 180 days, and it is marked as only for your site's address, so Apple should refuse it from any other website.
 
-## 1. Publish the demo
+## 1. Get a key from Apple
 
-You need a [GitHub](https://github.com) account.
-
-**Before you start:** free GitHub Pages needs a **public** repository, so everyone can see the code, its whole history, and the name and email address on every commit. To see which addresses those are, run `git log --format='%an <%ae>' | sort -u` in the project folder. Changing them is much easier before you publish than after.
-
-1. On GitHub, choose **+**, then **New repository**. Name it `playlister`, choose **Public**, leave everything else empty, and choose **Create repository**.
-2. In the project folder, run this with your GitHub username in place of `USERNAME`. It sends only the `main` branch.
-
-   ```sh
-   git remote add origin https://github.com/USERNAME/playlister.git
-   git push -u origin main
-   ```
-
-3. In the repository, open **Settings**, then **Pages**. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-4. Open the **Actions** tab and choose **Deploy** on the left. The push in step 2 started a run, which fails if it got ahead of step 3. If so, choose **Run workflow**, then **Run workflow** again.
-5. Wait for a green tick, which takes a few minutes. The site is at `https://USERNAME.github.io/playlister/`.
-
-**Turn on failure emails now.** GitHub may not send them unless you ask, and they are how you'll hear that the site needs attention. Open your own [notification settings](https://github.com/settings/notifications), find **Actions** under **System**, choose **Email** and **Only notify for failed workflows**, and save.
-
-## 2. Get a key from Apple
+You also need a [GitHub](https://github.com) account, because your username goes in one of the names below.
 
 ### Join the Apple Developer Program
 
@@ -71,9 +52,17 @@ Apple calls this a media identifier, or Media ID.
 
 Move the file somewhere safe and private, such as a password manager. Keep it out of the project folder, and never paste it into an email, a chat or a task.
 
-## 3. Switch on Apple Music
+## 2. Publish the site
 
-In the GitHub repository, open **Settings**, then **Secrets and variables**, then **Actions**. There are two tabs, and it matters which one you use.
+**Before you start:** free GitHub Pages needs a **public** repository, so everyone can see the code, its whole history, and the name and email address on every commit. To see which addresses those are, run `git log --format='%an <%ae>' | sort -u` in the project folder. Changing them is much easier before you publish than after.
+
+### Create the repository
+
+On GitHub, choose **+**, then **New repository**. Name it `playlister`, choose **Public**, leave everything else empty, and choose **Create repository**.
+
+### Add the Apple settings
+
+In the repository, open **Settings**, then **Secrets and variables**, then **Actions**. There are two tabs, and it matters which one you use.
 
 1. On the **Secrets** tab, choose **New repository secret**:
 
@@ -90,10 +79,25 @@ In the GitHub repository, open **Settings**, then **Secrets and variables**, the
 
    These two aren't secret, because anyone can read them in the token. Put them under Secrets and publishing will fail.
 
-3. Open **Actions**, then **Deploy**, and choose **Run workflow**.
-4. When it finishes, open the site and sign in with an Apple Account that has an Apple Music subscription.
+**Never put the private key under Variables.** GitHub prints variables in the run's log, which anyone can read. If it happens, even briefly, treat the key as leaked: delete the variable, then follow [If the key may have leaked](#if-the-key-may-have-leaked).
 
-If the run fails, open it and choose **Sign the Apple token**. The message names the setting that is wrong, and never shows what is in it.
+### Send the code and publish
+
+1. In the project folder, run this with your GitHub username in place of `USERNAME`. It sends only the `main` branch.
+
+   ```sh
+   git remote add origin https://github.com/USERNAME/playlister.git
+   git push -u origin main
+   ```
+
+2. In the repository, open **Settings**, then **Pages**. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open the **Actions** tab and choose **Deploy** on the left. The push in step 1 started a run, which fails if it got ahead of step 2. If so, choose **Run workflow**, then **Run workflow** again.
+4. Wait for a green tick, which takes a few minutes. The site is at `https://USERNAME.github.io/playlister/`.
+5. Open it and sign in with an Apple Account that has an Apple Music subscription.
+
+If the run fails at **Sign the Apple token**, open that job. The message names the setting that is wrong.
+
+**Turn on failure emails now.** GitHub may not send them unless you ask, and they are how you'll hear that the site needs attention. Open your own [notification settings](https://github.com/settings/notifications), find **Actions** under **System**, choose **Email** and **Only notify for failed workflows**, and save.
 
 ## Keeping it running
 
@@ -113,7 +117,7 @@ The site publishes itself again every Monday with a new token, so normally it ha
    git push
    ```
 
-If you miss every email, you still have about four months to do this before sign-in stops.
+If you miss every email, you still have nearly six months from the last run to do this before sign-in stops.
 
 **Set two calendar reminders** in case the emails don't reach you:
 
@@ -122,7 +126,7 @@ If you miss every email, you still have about four months to do this before sign
 
 ## Run it on your own computer with real Apple Music
 
-A token only works at the address it was made for, so your own computer needs its own. Finish part 2 first.
+A token only works at the address it was made for, so your own computer needs its own. Finish part 1 first.
 
 1. In the project folder, run this with your own file, key ID and team ID:
 
@@ -150,14 +154,25 @@ Git ignores `.env.local`, so it won't be published. Delete it to go back to demo
 
 | What you see | What to do |
 |---|---|
-| **Sign the Apple token** fails at the `configure-pages` step | Pages isn't switched on. Do part 1, step 3 |
+| **Sign the Apple token** fails at the `configure-pages` step | Pages isn't switched on. See [Send the code and publish](#send-the-code-and-publish), step 2 |
 | It says `APPLE_MUSIC_ORIGIN` is wrong | Your site has a custom domain without HTTPS. Turn on **Enforce HTTPS** in **Settings**, **Pages** |
 | It says the key ID or team ID is missing, but you added it | It is saved as a secret. Delete it there, and add it under Variables |
 | "The token was signed but did not reach this job" | The key ID or team ID is saved in both places. Delete the secret one |
-| The site is still a demo | The settings are missing, or were added after the last run. Check part 3, then run **Deploy** again |
+| "No Apple settings found, so nothing was published" | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again |
+| The site is a demo | `PUBLISH_DEMO` is on and the Apple settings are missing, or were added after the last run. Add them, delete `PUBLISH_DEMO`, then run **Deploy** again |
 | Sign-in worked before and has stopped for everyone | Check that **Deploy** is enabled and has run lately, then that your Apple membership hasn't ended |
 | Sign-in stopped after you changed the site's address | Run **Deploy** again, so the token is made for the new address |
 
-**If the key may have leaked,** create a second key for the same Media ID, put it and its key ID in GitHub, and run **Deploy**. Once the site works, revoke the old key on Apple's **Keys** page. That stops every token it ever signed.
+### If the key may have leaked
 
-**To go back to a demo,** delete the secret and both variables, then run **Deploy**.
+- **If someone could have seen it,** such as in a log, an email or a chat, revoke it on Apple's **Keys** page straight away. That stops every token it ever signed, so nobody can sign in until you finish the next step.
+- **Then replace it.** Create a new key for the same Media ID, put it and its key ID in GitHub, and run **Deploy**.
+
+## Publishing the demo
+
+Without the Apple settings, **Deploy** fails and publishes nothing. That is deliberate:
+
+- The demo shows album art from Apple's iTunes Search API. [Apple's terms](https://performance-partners.apple.com/search-api) allow that art only for promoting its store, beside a store badge, which the demo doesn't have. A public demo probably breaks them. Running it on your own computer isn't the concern.
+- If the settings ever go missing, you get an email instead of a site that quietly stops working.
+
+Whether to publish it is your decision, tracked in Kando task #7eb. If you decide to, add a repository variable called `PUBLISH_DEMO` with the value `true`, make sure the three Apple settings are gone, and run **Deploy**. Delete `PUBLISH_DEMO` when you add the Apple settings, or losing them later would put the demo back without a warning.

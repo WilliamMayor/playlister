@@ -57,9 +57,16 @@ jobs:
           APPLE_MUSIC_KEY_ID: ${{ vars.APPLE_MUSIC_KEY_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_MUSIC_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PUBLISH_DEMO: ${{ vars.PUBLISH_DEMO }}
         run: |
           if [ -z "$APPLE_MUSIC_PRIVATE_KEY$APPLE_MUSIC_KEY_ID$APPLE_TEAM_ID" ]; then
-            echo "::notice::No Apple settings found, so this is a demo-only site. See docs/going-live.md."
+            # Off unless asked for: Apple's terms may not allow a public demo.
+            # Failing also means lost settings are noticed.
+            if [ "$PUBLISH_DEMO" != true ]; then
+              echo "::error::No Apple settings found, so nothing was published. Add them, or read 'Publishing the demo' in docs/going-live.md."
+              exit 1
+            fi
+            echo "::notice::No Apple settings found and PUBLISH_DEMO is true, so this is a demo-only site."
             echo "mode=demo" >> "$GITHUB_OUTPUT"
             exit 0
           fi
