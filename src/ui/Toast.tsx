@@ -6,8 +6,11 @@ import { Spoken } from './Spoken.tsx';
 
 /** The latest change to her picks. It has no timer, so she can take her time. */
 export function Toast() {
-  const { picks } = useStores();
-  const { notice } = useStore(picks);
+  const { picks, mix } = useStores();
+  const { notice: latest } = useStore(picks);
+  const { isSaving } = useStore(mix);
+  // Undo can't put back an earlier mix while this one is being saved.
+  const notice = latest?.onUndo && isSaving ? undefined : latest;
 
   const toast = useRef<HTMLDivElement>(null);
 

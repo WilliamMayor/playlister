@@ -3,6 +3,13 @@ import { count } from './words.ts';
 
 type Added = Extract<PlaylistAdd, { state: 'added' }>;
 
+/** A guess, because Apple doesn't say which. Add the full stop or colon. */
+export function whyUnusable(songs: number): string {
+  return songs === 1
+    ? 'It may be a video, or a song that isn’t on Apple Music'
+    : 'They may be videos, or songs that aren’t on Apple Music';
+}
+
 /** If any songs are unavailable, list them after the body. */
 export function playlistAddedWords(result: Added): {
   title: string;
@@ -25,13 +32,8 @@ export function playlistAddedWords(result: Added): {
     body.push(`${count(repeats, 'repeat')} ${were} left out.`);
   }
   if (unavailable.length > 0) {
-    // A guess, because Apple doesn't say which.
-    const why =
-      unavailable.length === 1
-        ? 'It may be a video, or a song that isn’t on Apple Music:'
-        : 'They may be videos, or songs that aren’t on Apple Music:';
     body.push(
-      `${unavailable.length.toLocaleString('en-GB')} can’t be used. ${why}`,
+      `${unavailable.length.toLocaleString('en-GB')} can’t be used. ${whyUnusable(unavailable.length)}:`,
     );
   }
   return {

@@ -46,7 +46,11 @@ export function PlaylistResult() {
   );
 }
 
-function UnavailableSongs({ songs }: { songs: readonly UnavailableSong[] }) {
+export function UnavailableSongs({
+  songs,
+}: {
+  songs: readonly UnavailableSong[];
+}) {
   return (
     <ul className="stack stack--2" aria-label="Songs that can’t be used">
       {songs.map(({ title, artist }, index) => (

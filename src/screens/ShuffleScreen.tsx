@@ -18,6 +18,7 @@ import { FailureNote } from '../ui/FailureNote.tsx';
 import { LeaveOutChoices, LeftOutList } from '../ui/LeaveOut.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
+import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
 import { useGlide } from '../ui/useGlide.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
@@ -48,6 +49,9 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
             {isTooFew ? 'Not enough songs for a mix' : 'Here’s your mix'}
           </h1>
           {isTooFew ? <TooFew mix={mix} /> : <Summary mix={mix} />}
+          {/* Outside both, or it would be announced again, over their news. */}
+          <ReshuffleLeftOut />
+          {!isTooFew && <MostlyOneAlbum mix={mix} />}
           <SaveProblem />
           {!isTooFew && (
             <div className="stack stack--1">
@@ -124,7 +128,6 @@ const Summary = memo(function Summary({ mix }: { mix: Mix }) {
   const strip = useRef<HTMLDivElement>(null);
   useGlide(strip, mix);
   const hues = mixHues(mix);
-  const crowded = crowdedAlbum(mix);
   return (
     <>
       <p>{describeMix(mix)}</p>
@@ -133,13 +136,18 @@ const Summary = memo(function Summary({ mix }: { mix: Mix }) {
         hues={mix.songs.map(({ id }) => hues.get(id))}
         keys={mix.songs.map(({ id }) => id)}
       />
-      {crowded && (
-        <Note title="Mostly one album" isInformation actions={<AddMoreMusic />}>
-          More than half of these songs are from {crowded}, so a few will play
-          close together. Adding other music spreads them out.
-        </Note>
-      )}
     </>
+  );
+});
+
+const MostlyOneAlbum = memo(function MostlyOneAlbum({ mix }: { mix: Mix }) {
+  const crowded = crowdedAlbum(mix);
+  if (!crowded) return null;
+  return (
+    <Note title="Mostly one album" isInformation actions={<AddMoreMusic />}>
+      More than half of these songs are from {crowded}, so a few will play close
+      together. Adding other music spreads them out.
+    </Note>
   );
 });
 

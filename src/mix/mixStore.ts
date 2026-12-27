@@ -89,6 +89,11 @@ export interface MixStore extends ReadableStore<MixState> {
    */
   setLeaveOut(choice: keyof LeaveOut, isOn: boolean): void;
   /**
+   * Makes a mix of other picks, with a name of its own. Returns a function that
+   * goes back to the mix and name before it. Does nothing while saving.
+   */
+  startFresh(): () => void;
+  /**
    * Call when Shuffle is shown. Keeps the order, unless her picks or what she
    * leaves out have changed.
    */
@@ -306,6 +311,38 @@ export function createMixStore(
     }
   }
 
+  function startFresh() {
+    const earlier = store.get();
+    const { items } = picks.get().picks;
+    if (earlier.isSaving || items.length === 0) return () => {};
+    // Only this kind is still true once there is another mix to save.
+    const findUnconfirmed = ({ failure }: MixState) =>
+      failure?.kind === 'save-unconfirmed' ? failure : undefined;
+    update({
+      mix: shuffleMix(pickedSongs(), random, earlier.leaveOut),
+      name: suggestName(items, earlier.usedNames, today()),
+      isNameTyped: false,
+      missing: findLoading(),
+      failure: findUnconfirmed(earlier),
+      hasNews: earlier.hasNews && !earlier.failure,
+    });
+
+    return () => {
+      const latest = store.get();
+      if (latest.isSaving) return;
+      const { mix, name, isNameTyped, missing, usedNames, failure } = earlier;
+      const isNameSafe = latest.usedNames === usedNames;
+      update({
+        mix,
+        name: isNameSafe ? name : unusedName(name, latest.usedNames),
+        isNameTyped,
+        missing,
+        failure: findUnconfirmed(latest) ?? failure,
+      });
+      checkMissing();
+    };
+  }
+
   function setInterrupted(name: string | undefined) {
     storeSaving(storage, mode, name);
     update({ interrupted: name });
@@ -406,6 +443,7 @@ export function createMixStore(
     subscribe: store.subscribe,
     shuffle,
     setLeaveOut,
+    startFresh,
     open() {
       isOpen = true;
       const { mix, isSaving, failure } = store.get();

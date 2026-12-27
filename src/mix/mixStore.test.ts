@@ -755,3 +755,119 @@ describe('leaving out live recordings and covers', () => {
     });
   });
 });
+
+describe('starting fresh with other picks', () => {
+  const roadTrip = { id: 'r', name: 'Road trip' };
+  /** As reshuffling a playlist does. */
+  function startFresh() {
+    app.picks.replaceAll(roadTrip, nightSongs, () => {});
+    return app.mix.startFresh();
+  }
+
+  test('makes a mix with a new name, even if she typed the last one', () => {
+    app.mix.open();
+    app.mix.setName('For the car');
+    app.mix.close();
+    startFresh();
+    const order = app.order();
+    expect([...(order ?? [])].sort()).toEqual(['n1', 'n2', 'n3']);
+    expect(app.mix.get()).toMatchObject({
+      name: 'Road trip 27 Dec',
+      isNameTyped: false,
+    });
+    app.mix.open();
+    expect(app.order()).toEqual(order);
+  });
+
+  test('gives another order than the playlist has, even for two songs', () => {
+    const pair = nightSongs.slice(0, 2);
+    app.picks.replaceAll(roadTrip, [...pair].reverse(), () => {});
+    app.mix.startFresh();
+    expect(app.order()).toEqual(['n1', 'n2']);
+    app.picks.replaceAll(roadTrip, pair, () => {});
+    app.mix.startFresh();
+    expect(app.order()).toEqual(['n2', 'n1']);
+  });
+
+  test('can go back to the earlier mix and name, even after shuffling again', () => {
+    app.mix.open();
+    app.mix.setName('For the car');
+    const order = app.order();
+    app.mix.close();
+    const goBack = startFresh();
+    app.mix.open();
+    app.mix.shuffle();
+    app.mix.setName('Other');
+    app.picks.undo();
+    goBack();
+    app.mix.close();
+    expect(app.order()).toEqual(order);
+    const reopened = open('apple', app.items);
+    expect(reopened.mix.get()).toMatchObject({
+      name: 'For the car',
+      isNameTyped: true,
+    });
+    reopened.mix.open();
+    expect(reopened.order()).toEqual(order);
+  });
+
+  test('leaves out what she chose', () => {
+    app.mix.setLeaveOut('live', true);
+    const songs = [...nightSongs, makeSong({ id: 'gig', title: 'Gig (Live)' })];
+    app.picks.replaceAll(roadTrip, songs, () => {});
+    app.mix.startFresh();
+    expect(app.order()?.sort()).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  test('going back makes a new order if she has changed what to leave out', () => {
+    app.picks.addSong(makeSong({ id: 'live', title: 'Encore (Live)' }));
+    app.mix.open();
+    app.mix.setName('For the car');
+    expect(app.order()).toContain('live');
+    app.mix.close();
+    const goBack = startFresh();
+    app.mix.open();
+    app.mix.setLeaveOut('live', true);
+    app.picks.undo();
+    goBack();
+    app.mix.close();
+    app.mix.open();
+    expect(app.order()?.sort()).toEqual(harbourSongs.map(({ id }) => id));
+    expect(app.mix.get().name).toBe('For the car');
+  });
+
+  test('going back avoids a name used since', async () => {
+    app.mix.open();
+    app.mix.setName('For the car');
+    const goBack = startFresh();
+    app.mix.setName('For the car');
+    await app.save({ kind: 'save-unconfirmed' });
+    goBack();
+    expect(app.mix.get().name).toBe('For the car 2');
+    expect(app.mix.get().failure?.kind).toBe('save-unconfirmed');
+  });
+
+  test('leaves behind advice about finishing another mix, until she goes back', async () => {
+    app.mix.open();
+    const { songs } = app.mix.get().mix ?? { songs: [] };
+    await app.save({
+      kind: 'partial-save',
+      playlist: { id: 'p', name: '27 Dec shuffle', simulated: false },
+      saved: songs.slice(0, 5),
+      unsaved: songs.slice(5),
+    });
+    const goBack = startFresh();
+    expect(app.mix.get().failure).toBeUndefined();
+    goBack();
+    expect(app.mix.get()).toMatchObject({
+      failure: { kind: 'partial-save' },
+      name: '27 Dec shuffle 2',
+    });
+  });
+
+  test('going back to no mix leaves none', () => {
+    const goBack = startFresh();
+    goBack();
+    expect(app.mix.get()).toMatchObject({ mix: undefined, name: '' });
+  });
+});
