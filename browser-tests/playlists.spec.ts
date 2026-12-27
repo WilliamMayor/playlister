@@ -41,7 +41,7 @@ test.describe('in the demo', () => {
     ]);
     await expect(panel(page).getByText('Playlist · 7 songs')).toBeVisible();
     await expect(announcement(page)).toHaveText(
-      'Added 7 songs from “Quiet Sunday”. 1 can’t be used because it’s no longer on Apple Music:',
+      'Added 7 songs from “Quiet Sunday”. 1 can’t be used. It may be a video, or a song that isn’t on Apple Music:',
     );
 
     await button(page, 'Add Quiet Sunday').click();

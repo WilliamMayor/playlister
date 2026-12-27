@@ -5,13 +5,21 @@ import { useStores } from '../stores.ts';
 interface NoteProps {
   title: string;
   children?: ReactNode;
+  /** A list that the text introduces. */
+  list?: ReactNode;
   /** Buttons. */
   actions?: ReactNode;
   /** Information rather than a problem. */
   isInformation?: boolean | undefined;
 }
 
-export function Note({ title, children, actions, isInformation }: NoteProps) {
+export function Note({
+  title,
+  children,
+  list,
+  actions,
+  isInformation,
+}: NoteProps) {
   const { announce } = useStores();
   const body = useRef<HTMLParagraphElement>(null);
   const announced = useRef<string>(undefined);
@@ -35,6 +43,7 @@ export function Note({ title, children, actions, isInformation }: NoteProps) {
       <div className="stack stack--2">
         <h2>{title}</h2>
         {children && <p ref={body}>{children}</p>}
+        {list}
         {actions && <div className="btns">{actions}</div>}
       </div>
     </div>

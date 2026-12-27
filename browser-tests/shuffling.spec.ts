@@ -116,7 +116,7 @@ test('the second click of a slower double-click does not leave the demo', async 
   await pickTwoAlbums(page);
   const box = await button(page, 'Save playlist').boundingBox();
   if (!box) throw new Error('Save is not on screen.');
-  // Inside Save, and over "Leave the demo" once the screen changes.
+  // Inside Save, and over "Leave demo" once the screen changes.
   for (const across of [0.2, 0.8]) {
     const at = [box.x + box.width * across, box.y + box.height / 2] as const;
     await page.mouse.click(...at);
@@ -253,7 +253,10 @@ test('Saved offers another shuffle only while she has picks', async ({
 test('the demo can be left from its last screen', async ({ page }) => {
   await pickTwoAlbums(page);
   await button(page, 'Save playlist').click();
-  await button(page, 'Leave the demo').click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: 'Leave demo' })
+    .click();
   await expect(page).toHaveTitle('Welcome – Playlister');
 });
 

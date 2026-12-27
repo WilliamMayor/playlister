@@ -6,14 +6,24 @@ It runs entirely in the browser. It makes playlists and doesn't play music. With
 
 Not affiliated with or endorsed by Apple.
 
-## Run it
+## Try the demo
 
-You need Node 26. [mise](https://mise.jdx.dev) installs it with `mise install`. If `npm` isn't on your PATH after that, put `mise exec --` in front of each command below.
+With [mise](https://mise.jdx.dev) installed, run these two commands in this folder. mise fetches the right version of Node by itself.
 
 ```sh
-npm ci         # install
-npm run dev    # start, then open the address it prints
+mise exec -- npm ci               # once, to install
+mise exec -- npm run dev -- --open  # start it and open your browser
 ```
+
+Press **Try the demo**. It searches real music, but nothing is saved to Apple Music. Press Ctrl+C in the terminal to stop it.
+
+If searching says Apple is asking us to slow down, the example playlists under **Your playlists** still work.
+
+![Picking albums on a phone](docs/screenshots/phone-light-results-picked.png)
+
+More pictures are in [docs/screenshots](docs/screenshots). The music in them is invented.
+
+The rest of this page writes just `npm`. If that isn't found, put `mise exec --` in front.
 
 ## Check it
 

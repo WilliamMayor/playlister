@@ -49,7 +49,7 @@ export function SavedScreen({ save }: { save: LastSave }) {
         <div className="btns">
           {startOver}
           <button className="btn" type="button" onClick={leave}>
-            Leave the demo
+            Leave demo
           </button>
         </div>
       </div>

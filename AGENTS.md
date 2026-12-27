@@ -43,6 +43,7 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockItunes.ts` and `mockApple.ts` stand in for Apple. `startInDemo` and `startSignedIn` skip Welcome |
+| `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |

@@ -47,6 +47,9 @@ h1 {
 }
 h2 {
   font-size: var(--text-lg);
+  /* Tight spacing runs words together at this size */
+  letter-spacing: 0;
+  word-spacing: 0.06em;
 }
 h1:focus {
   outline: none;
@@ -214,12 +217,12 @@ button {
   background: var(--color-notice);
   color: var(--color-on-notice);
   --color-focus: var(--color-on-notice);
-  padding: var(--space-1) var(--gutter);
+  padding: var(--space-1) var(--space-2); /* one line at 390px */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  column-gap: var(--space-4);
+  column-gap: var(--space-2);
   font-size: var(--text-sm);
 }
 .demo button {
@@ -262,9 +265,11 @@ main {
   min-width: 0;
 }
 .foot {
-  max-width: var(--width-page);
+  /* Margins, not padding, so that the line above is as wide as the content */
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--width-page) - 2 * var(--gutter));
   margin-inline: auto;
-  padding: var(--space-5) var(--gutter);
+  padding-block: var(--space-5);
   border-top: 1px solid var(--color-line);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
@@ -490,6 +495,7 @@ main {
 .sec {
   display: flex;
   flex-wrap: wrap;
+  min-height: var(--target); /* the same with and without a button */
   align-items: center;
   justify-content: space-between;
   column-gap: var(--space-4);
@@ -568,6 +574,9 @@ main {
   .album .name {
     font-size: var(--text-sm);
   } /* so that ordinary words fit beside the button */
+  .chip {
+    padding-inline: var(--space-2);
+  } /* so that all four fit on one line */
 }
 a.name:hover {
   text-decoration: underline;
@@ -591,6 +600,8 @@ a.name:hover {
   gap: var(--space-4);
 }
 .back {
+  /* The arrow lines up with the margin, not the space around it */
+  margin-inline-start: -0.4rem;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -624,8 +635,15 @@ a.name:hover {
   flex: 1;
   min-width: 0;
 }
+.note .btns {
+  margin-top: var(--space-1);
+}
 .empty {
   padding-block: var(--space-6);
+}
+.panel .empty {
+  --stack: var(--space-2);
+  padding-block: 0;
 }
 details summary {
   min-height: var(--target);
@@ -826,14 +844,17 @@ html:has(.toast) {
     top: var(--space-4);
     max-height: calc(100vh - 2rem);
     overflow: auto;
+    scroll-padding-bottom: 5rem; /* clear of the buttons */
     /* So that scrolling doesn't cut off focus rings */
     margin: calc(-1 * var(--space-2));
     padding: var(--space-2);
   }
+  /* Save stays in view when messages make this column too tall to fit */
   .split--shuffle .tray {
-    position: static;
-    padding: 0;
-    background: none;
+    position: sticky;
+    bottom: calc(-1 * var(--space-2));
+    padding: var(--space-2) 0;
+    background: var(--color-bg);
     box-shadow: none;
   }
   .has-tray:has(.split--shuffle) .foot {

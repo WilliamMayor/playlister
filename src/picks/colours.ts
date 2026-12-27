@@ -41,9 +41,12 @@ export function colourAlbums(
   return { bars, songs, albums };
 }
 
-/** For a cover that isn't in her picks. */
+/**
+ * For a cover that isn't in her picks. Turned by the same angle as her picks'
+ * colours, because an artist's albums often have IDs a few apart.
+ */
 export function hueFromId(id: string): number {
-  return numberFromId(id) % 360;
+  return (numberFromId(id) * 137.5) % 360;
 }
 
 /** Spreads similar IDs out, and never changes for the same one. */
