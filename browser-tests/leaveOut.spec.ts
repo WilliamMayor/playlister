@@ -186,6 +186,59 @@ test('too few songs left is explained, and can be undone', async ({ page }) => {
   expect(await order(page)).toHaveLength(2);
 });
 
+test.describe('the list on a wide window', () => {
+  const list = (page: Page) =>
+    page.locator('details', { hasText: '8 songs left out' });
+
+  async function openList(page: Page) {
+    await openShuffle(page);
+    await box(page, 'Live recordings').check();
+    await box(page, 'Covers').check();
+    await list(page).locator('summary').click();
+    await expect(list(page).locator('li')).toHaveCount(8);
+  }
+
+  async function expectButtonsInView(page: Page) {
+    for (const name of ['Shuffle again', 'Save playlist']) {
+      await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+      await button(page, name).click({ trial: true });
+    }
+  }
+
+  test('shows every line at once, with the buttons in view', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openShuffle(page);
+    await expectButtonsInView(page);
+    await page.goto('./#picks');
+    await button(page, 'Clear all').click();
+    await openList(page);
+    for (const line of await list(page).locator('li').all()) {
+      await expect(line).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await expectButtonsInView(page);
+  });
+
+  // The smallest wide layout, on a window short enough that the list runs off it.
+  test('scrolls with the page, by keyboard too', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 500 });
+    await openList(page);
+    const last = list(page).locator('li').last();
+    await expect(last).not.toBeInViewport();
+    await expectButtonsInView(page);
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown');
+      await expect(last).toBeInViewport({ ratio: 1, timeout: 100 });
+    }).toPass();
+    await expectButtonsInView(page);
+    await page.keyboard.press('End');
+    await expect(page.getByRole('contentinfo')).toBeInViewport();
+    await expectButtonsInView(page);
+  });
+});
+
 test.describe('accessibility', () => {
   for (const [name, viewport] of Object.entries(sizes)) {
     for (const colorScheme of ['light', 'dark'] as const) {

@@ -936,30 +936,46 @@ html:has(.toast) {
   .side .btn--primary {
     justify-self: stretch;
   }
-  /* Name, Shuffle again and Save sit beside the song list instead of in a bottom bar */
+  /* Name and choices on the left, with the buttons below them. What was left out
+     goes above the songs, where a long list has the whole page to open into. */
+  .split--shuffle {
+    --buttons: calc(var(--target) + 2 * var(--space-4));
+    grid-template: auto 1fr / var(--width-picks) minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .split--shuffle > * {
+    grid-column: 2;
+  }
   .split--shuffle > :first-child {
+    grid-area: 1 / 1 / span 2;
     position: sticky;
     top: var(--space-4);
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - var(--space-4) - var(--buttons));
     overflow: auto;
-    scroll-padding-bottom: 5rem; /* clear of the buttons */
     /* So that scrolling doesn't cut off focus rings */
     margin: calc(-1 * var(--space-2));
+    margin-bottom: var(--buttons);
     padding: var(--space-2);
   }
-  /* Save stays in view when messages make this column too tall to fit */
-  .split--shuffle .tray {
+  .split--shuffle > details {
+    grid-row: 1;
+    margin-bottom: var(--space-4);
+  }
+  .split--shuffle > :last-child {
+    grid-row: 2;
+  }
+  /* Always in view: at the bottom of the window, or of a mix that ends sooner */
+  .split--shuffle > .tray {
+    grid-area: 1 / 1 / span 2;
+    align-self: end;
     position: sticky;
-    bottom: calc(-1 * var(--space-2));
-    padding: var(--space-2) 0;
+    bottom: 0;
+    padding: var(--space-4) 0;
     background: var(--color-bg);
     box-shadow: none;
   }
   .has-tray:has(.split--shuffle) .foot {
     padding-bottom: var(--space-5);
-  }
-  .split--shuffle {
-    grid-template-columns: var(--width-picks) minmax(0, 1fr);
   }
 }
 @media (prefers-reduced-motion: reduce) {
