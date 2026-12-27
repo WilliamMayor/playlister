@@ -345,6 +345,18 @@ describe('saving', () => {
     });
   });
 
+  test('shuffling after a failure she missed does not announce an older save', async () => {
+    app.mix.open();
+    await app.save();
+    app.mix.open();
+    app.mix.save();
+    app.mix.close();
+    await app.save({ kind: 'offline' });
+    app.mix.shuffle();
+    app.mix.open();
+    expect(app.mix.get()).toMatchObject({ failure: undefined, hasNews: false });
+  });
+
   test('an outcome is not lost if she has gone to another screen', async () => {
     app.mix.open();
     app.mix.save();

@@ -191,7 +191,7 @@ export function createMixStore(
   }
 
   function shuffle() {
-    const { mix, name, isNameTyped, failure, usedNames, isSaving } =
+    const { mix, name, isNameTyped, failure, usedNames, isSaving, hasNews } =
       store.get();
     const { picks: picked, adding } = picks.get();
     if (isSaving || picked.items.length === 0) return;
@@ -207,6 +207,7 @@ export function createMixStore(
         state: 'loading',
       })),
       failure: failure && isKept(failure) ? failure : undefined,
+      hasNews: hasNews && !failure,
     });
   }
 
@@ -219,7 +220,12 @@ export function createMixStore(
     const { mix, isSaving, saveCount, interrupted: earlier } = store.get();
     const name = store.get().name.trim();
     if (!mix || !name || isSaving) return;
-    update({ isSaving: true, saveCount: saveCount + 1, failure: undefined });
+    update({
+      isSaving: true,
+      saveCount: saveCount + 1,
+      failure: undefined,
+      hasNews: false,
+    });
     announce('Saving…');
     if (mode !== 'demo') storeSaving(storage, mode, name);
     try {
