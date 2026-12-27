@@ -38,6 +38,17 @@ const songItems = (album: (typeof albums)[number]) =>
     discNumber: 1,
     trackNumber: index + 1,
   }));
+const playlistSongs = (url: URL) =>
+  (url.searchParams.get('id') ?? '').split(',').map((id, index) => ({
+    wrapperType: 'track',
+    kind: 'song',
+    trackId: Number(id),
+    trackName: `Song ${id}`,
+    artistName: 'The Paper Kites Club',
+    collectionId: 7,
+    collectionName: 'Postcards',
+    trackNumber: index + 1,
+  }));
 const artistItem = {
   wrapperType: 'artist',
   artistId: JUNE,
@@ -91,6 +102,8 @@ async function send(route: Route, reply: Reply) {
 export function usualReply(url: URL): object[] {
   const entity = url.searchParams.get('entity');
   if (url.pathname === '/lookup') {
+    // A playlist's songs, which are looked up by their own IDs.
+    if (!entity) return playlistSongs(url);
     const id = Number(url.searchParams.get('id'));
     if (entity === 'album') {
       const byJune = albums.filter(({ artist }) => artist.startsWith('June'));

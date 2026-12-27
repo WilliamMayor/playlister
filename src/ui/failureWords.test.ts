@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest';
 import type { MusicFailure } from '../music/errors.ts';
-import { belongsAtTop, failureWords, notAddedReason } from './failureWords.ts';
+import {
+  belongsAtTop,
+  failureWords,
+  notAddedReason,
+  playlistNotAddedReason,
+} from './failureWords.ts';
 
 test("says how long to wait when Apple does, or else 'a minute'", () => {
   const wait = (failure: MusicFailure) => failureWords(failure).body;
@@ -20,4 +25,18 @@ test.each<[MusicFailure['kind'], string]>([
   expect(failureWords(failure).title).toBe(title);
   expect(belongsAtTop(failure)).toBe(true);
   expect(notAddedReason(failure)).toBe('');
+});
+
+test('says her picks are unchanged when a playlist fails', () => {
+  expect(playlistNotAddedReason({ kind: 'offline' })).toBe(
+    'You seem to be offline. Your picks haven’t changed. Try again when you’re back online.',
+  );
+  expect(
+    playlistNotAddedReason({ kind: 'rate-limited', retryAfterSeconds: 30 }),
+  ).toBe(
+    'Apple is asking us to slow down. Your picks haven’t changed. Wait about 30 seconds, then try again.',
+  );
+  expect(playlistNotAddedReason({ kind: 'unknown' })).toBe(
+    'Something went wrong. Your picks haven’t changed. Try again in a moment.',
+  );
 });
