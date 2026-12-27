@@ -29,7 +29,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/errors.ts` | Every way a service call can fail |
 | `src/music/createMusicService.ts` | The only place that chooses between services |
 | `src/music/demo/` | Demo service. A placeholder until #mx7 |
-| `src/music/apple/` | Apple Music service. A placeholder until #j4q |
+| `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests |
