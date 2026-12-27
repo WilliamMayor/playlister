@@ -9,12 +9,12 @@ Run `npm ci` first: each git worktree needs its own `node_modules`. If `npm` isn
 | Command | Does |
 |---|---|
 | `npm run check` | Every check. Must pass before review and before merging. Ignores any Apple token and leaves a build with no token in `dist/` |
-| `npm run dev` | Dev server |
+| `npm run dev` | Dev server. Stays on Welcome without an Apple token: see `docs/going-live.md` |
 | `npm run lint:fix` | Fixes formatting, import order and simple lint problems |
 | `npm test -- src/music` | Unit tests under one path |
 | `npm run build:tests && npm run test:browser -- -g "name"` | Browser tests matching a name |
 
-Browser tests run against two builds: `dist/`, which has no Apple token, and `dist-mock-apple/`, which has a made-up one and runs only the `*.apple.spec.ts` tests. So rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
+Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Apple token, and `dist/`, which has none and runs only the `*.no-token.spec.ts` tests. So rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
 
 `@playwright/test` is pinned to an exact version because it must match the container image. Upgrading it means pulling the new image (about 3 GB).
 
@@ -23,9 +23,9 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | Path | Holds |
 |---|---|
 | `src/main.tsx` | Start-up |
-| `src/visit.ts` | Whether she sees Welcome, the demo or the real thing, and moving between them. Read it with `useVisit()` |
+| `src/visit.ts` | Whether she sees Welcome or the rest of the app, and signing out. Read it with `useVisit()` |
 | `src/App.tsx` | App shell: header, footer, and which screen the address shows |
-| `src/stores.ts` | Creates what the screens share, afresh for each service and after signing out, when `close()` stops the old ones. Read it with `useStores()` and `useStore(store)` |
+| `src/stores.ts` | Creates what the screens share, and does so afresh after signing out, when `close()` stops the old ones. Read it with `useStores()` and `useStore(store)` |
 | `src/store.ts` | A tiny value holder that React can follow. No state library |
 | `src/router.ts` | Screens live after the `#`: `parseHash`, `hashFor`, and scroll positions for Back |
 | `src/screens/` | One file per screen |
@@ -37,12 +37,11 @@ Browser tests run against two builds: `dist/`, which has no Apple token, and `di
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |
 | `src/music/errors.ts` | Every way a service call can fail |
-| `src/music/createMusicService.ts` | The only place that chooses between services |
-| `src/music/demo/` | Demo service, using the iTunes Search API. `recorded/` holds real replies for tests, with unused fields removed |
-| `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
+| `src/music/createMusicService.ts` | The only place that creates a service. Without a token, one that lets nobody in |
+| `src/music/apple/` | Apple Music service. #9jy lists what has and hasn't been checked against Apple |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
-| `browser-tests/` | Playwright tests. `mockItunes.ts` and `mockApple.ts` stand in for Apple. `startInDemo` and `startSignedIn` skip Welcome |
+| `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
@@ -67,16 +66,6 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Apple:** no Apple logos, icons, fonts or copied screens. "Apple Music" appears only as plain text.
 - **Dependencies:** add one only when it clearly earns its place, and say why in the commit.
 - **Commits:** small, with messages that explain why.
-
-## Demo mode and the iTunes Search API
-
-Checked 2026-12-27. [Apple's documentation](https://performance-partners.apple.com/search-api) is old, but doesn't call the API deprecated.
-
-- **Terms:** album art and previews may only be used to promote the store's content, beside a store badge that links to the item, and not for entertainment. We don't use Apple's badges, so the demo service leaves out `artworkUrl` and screens draw their own covers. We don't use previews either. **Don't publish a site in demo mode** unless billy decides to (#7eb).
-- **Rate limit:** Apple says about 20 calls a minute, and refused after about 45 quick searches here. One search is three calls. The service waits 300 ms for typing to pause and remembers results, but only an aborted `signal` cancels a replaced search, so always pass one.
-- **Being refused:** Apple sends a 403, or a 429 that browsers hide because it has no CORS header. `itunes.ts` tells a hidden 429 from being offline. A refusal can clear in 30 seconds, or last more than 10 minutes: on 2026-12-27, after a lot of testing, every search got a 403 from 01:21 until at least 01:33, whatever the store, browser or search type. We don't know what sets the length. `/lookup` kept working, so albums, artists and the example playlists still opened. Don't test live in bursts.
-- **iPhones:** never send `media=music`. Apple redirects iPhones to an address that fetch can't follow.
-- **Limits:** no ISRC, and at most 200 songs from an album or albums by an artist, with no way to get the rest.
 
 ## Secrets
 
