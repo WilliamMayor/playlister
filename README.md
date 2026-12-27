@@ -31,4 +31,6 @@ Browser tests run in Playwright's container image, so they need [Podman](https:/
 
 The build uses relative addresses, so it works from any path, including `/playlister/` on GitHub Pages.
 
+To publish it, or use real Apple Music on your own computer, follow [docs/going-live.md](docs/going-live.md).
+
 Working on the code? Read [AGENTS.md](AGENTS.md).
