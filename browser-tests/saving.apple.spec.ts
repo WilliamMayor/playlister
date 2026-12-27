@@ -149,7 +149,7 @@ test('a save that finishes on another screen is still announced', async ({
   await expect(heading(page)).toHaveText('“For the car” is saved');
 });
 
-test('a save left behind by signing out does not move her later', async ({
+test('a save left behind by signing out leaves her newer mix alone', async ({
   page,
 }) => {
   await nameBox(page).fill('For the car');
@@ -164,11 +164,17 @@ test('a save left behind by signing out does not move her later', async ({
   await expect(page.getByRole('alert')).toContainText(
     '“For the car” was saved',
   );
+  await nameBox(page).fill('Second');
+  const newer = await orderShown(page);
 
   release();
   await expect
     .poll(() => apple.created)
     .toEqual([{ name: 'For the car', songIds }]);
-  await page.waitForTimeout(200);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page).toHaveURL(/#shuffle$/);
+  await page.reload();
+  await expect(nameBox(page)).toHaveValue('Second');
+  expect(await orderShown(page)).toEqual(newer);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

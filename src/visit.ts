@@ -71,7 +71,10 @@ export function createVisit(developerToken: string | undefined): Visit {
 
   /** New stores each time: IDs, and what was loaded, belong to one service. */
   function open(mode: MusicMode): Stores {
-    return createStores(getService(mode), router);
+    return createStores(getService(mode), router, (name) => {
+      const { stores } = store.get();
+      if (stores.service.mode === mode) stores.mix.confirmInterrupted(name);
+    });
   }
 
   /** She may still be signed in from before, and then skips Welcome. */

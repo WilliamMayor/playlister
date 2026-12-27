@@ -39,7 +39,12 @@ export interface Stores {
   close(): void;
 }
 
-export function createStores(service: MusicService, router: Router): Stores {
+export function createStores(
+  service: MusicService,
+  router: Router,
+  /** A save worked after `close`, so the stores that took over should know. */
+  onLateSave: (name: string) => void,
+): Stores {
   const announcement = createStore<Announcement>({ text: '' });
   // A new object each time, so that the same words are spoken again.
   const announce = (text: string) => announcement.set({ text });
@@ -49,6 +54,7 @@ export function createStores(service: MusicService, router: Router): Stores {
     storage,
     announce,
     onSaved: () => router.go({ screen: 'saved' }),
+    onLateSave,
   });
   // Before any screen hears of the change, so that Shuffle has a mix to draw.
   const followRoute = () => {
@@ -74,7 +80,7 @@ export function createStores(service: MusicService, router: Router): Stores {
     loaded: { artistAlbums: new Map(), albumSongs: new Map() },
     close() {
       stopFollowing();
-      mix.close();
+      mix.stop();
       picks.stopAddingAll();
     },
   };

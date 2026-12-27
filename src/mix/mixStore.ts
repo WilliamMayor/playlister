@@ -84,8 +84,15 @@ export interface MixStore extends ReadableStore<MixState> {
   dismissInterrupted(): void;
   /** Another tab may have finished the save, or dismissed the message. */
   recheckInterrupted(): void;
+  /** Call when a save left behind by signing out turns out to have worked. */
+  confirmInterrupted(name: string): void;
   /** Forgets the mix and the last save, and clears her picks. */
   startOver(): void;
+  /**
+   * Call when another store takes over. A save still running then leaves what
+   * is stored alone, except to record that it worked.
+   */
+  stop(): void;
 }
 
 interface MixOptions {
@@ -93,6 +100,8 @@ interface MixOptions {
   announce(text: string): void;
   /** Saved, or in the demo pretended to, while Shuffle is still open. */
   onSaved(): void;
+  /** A save worked after `stop`. */
+  onLateSave(name: string): void;
   random?: RandomSource;
   today?: () => Date;
 }
@@ -104,6 +113,7 @@ export function createMixStore(
     storage,
     announce,
     onSaved,
+    onLateSave,
     random = Math.random,
     today = () => new Date(),
   }: MixOptions,
@@ -131,6 +141,7 @@ export function createMixStore(
   let isOpen = false;
   /** Saved, and about to leave Shuffle. */
   let hasSaved = false;
+  let isStopped = false;
 
   /** For what a reload doesn't keep. */
   const show = (changes: Partial<MixState>) =>
@@ -240,8 +251,21 @@ export function createMixStore(
     update({ interrupted: name });
   }
 
+  /** The newer store has its own mix, and may be saving it. */
+  function recordLateSave(name: string) {
+    if (loadSaving(storage, mode) === name) {
+      storeSaving(storage, mode, undefined);
+    }
+    const latest = loadMix(storage, mode);
+    if (latest) {
+      const usedNames = withName(latest.usedNames, name);
+      saveMix(storage, mode, { ...latest, usedNames });
+    }
+    onLateSave(name);
+  }
+
   async function save() {
-    const { mix, isSaving, saveCount, interrupted: earlier } = store.get();
+    const { mix, isSaving, saveCount } = store.get();
     const name = store.get().name.trim();
     if (!mix || !name || isSaving) return;
     update({
@@ -257,6 +281,10 @@ export function createMixStore(
         name,
         songs: mix.songs,
       });
+      if (isStopped) {
+        recordLateSave(name);
+        return;
+      }
       storeSaving(storage, mode, undefined);
       const usedNames = withName(store.get().usedNames, name);
       const { songs, albums } = mix;
@@ -274,7 +302,9 @@ export function createMixStore(
         onSaved();
       }
     } catch (error) {
-      storeSaving(storage, mode, earlier);
+      // She is still told to look for it, which is right for any failure.
+      if (isStopped) return;
+      storeSaving(storage, mode, store.get().interrupted);
       update({
         isSaving: false,
         hasNews: !isOpen,
@@ -309,7 +339,7 @@ export function createMixStore(
   }
 
   checkMissing();
-  picks.subscribe(checkMissing);
+  const stopFollowingPicks = picks.subscribe(checkMissing);
 
   return {
     get: store.get,
@@ -350,6 +380,9 @@ export function createMixStore(
     recheckInterrupted() {
       if (!loadSaving(storage, mode)) show({ interrupted: undefined });
     },
+    confirmInterrupted(name) {
+      if (store.get().interrupted === name) show({ interrupted: undefined });
+    },
     startOver() {
       if (store.get().isSaving) return;
       setInterrupted(undefined);
@@ -365,6 +398,10 @@ export function createMixStore(
       if (picks.get().picks.items.length > 0) {
         picks.clear({ outlivesScreen: true });
       }
+    },
+    stop() {
+      isStopped = true;
+      stopFollowingPicks();
     },
   };
 }

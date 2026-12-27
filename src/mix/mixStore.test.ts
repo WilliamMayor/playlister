@@ -66,10 +66,12 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
   const announce = (text: string) => void announced.push(text);
   const picks = createPicksStore(service, storage, announce);
   let savedShown = 0;
+  const lateSaves: string[] = [];
   const mix = createMixStore(service, picks, {
     storage,
     announce,
     onSaved: () => savedShown++,
+    onLateSave: (name) => void lateSaves.push(name),
     random: createRandom(1),
     today: () => new Date(2026, 11, 27),
   });
@@ -79,6 +81,7 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
     announced,
     picks,
     mix,
+    lateSaves,
     savedShown: () => savedShown,
     order: () => mix.get().mix?.songs.map(({ id }) => id),
     messages: () =>
@@ -186,6 +189,7 @@ describe('opening Shuffle', () => {
       storage,
       announce: () => {},
       onSaved: () => {},
+      onLateSave: () => {},
     });
     mix.open();
     expect(mix.get().mix?.songs).toHaveLength(8);
@@ -443,6 +447,65 @@ describe('closing the page during a save', () => {
     expect(next.mix.get().interrupted).toBeUndefined();
     // Nor does it undo what the other tab stored.
     expect(open('apple', app.items).mix.get().lastSave).toBeDefined();
+  });
+});
+
+describe('signing out during a save', () => {
+  function signOutAndIn() {
+    app.mix.open();
+    app.mix.setName('First');
+    app.mix.save();
+    app.mix.stop();
+    const next = open('apple', app.items);
+    next.mix.shuffle();
+    next.mix.open();
+    next.mix.setName('Second');
+    return next;
+  }
+
+  test('keeps the newer mix when the old save works', async () => {
+    const next = signOutAndIn();
+    await app.save();
+    expect(app.savedShown()).toBe(0);
+    expect(app.lateSaves).toEqual(['First']);
+    next.mix.confirmInterrupted('First');
+    expect(next.mix.get().interrupted).toBeUndefined();
+
+    const reopened = open('apple', app.items).mix.get();
+    expect(reopened.mix).toEqual(next.mix.get().mix);
+    expect(reopened).toMatchObject({ name: 'Second', interrupted: undefined });
+    expect(reopened.usedNames).toContain('First');
+  });
+
+  test('still sends her to look when the old save fails', async () => {
+    const next = signOutAndIn();
+    await app.save({ kind: 'save-unconfirmed' });
+    expect(app.lateSaves).toEqual([]);
+    const reopened = open('apple', app.items).mix.get();
+    expect(reopened.mix).toEqual(next.mix.get().mix);
+    expect(reopened).toMatchObject({ name: 'Second', interrupted: 'First' });
+  });
+
+  test('does not hide that the newer save was cut short', async () => {
+    const next = signOutAndIn();
+    next.mix.save();
+    await app.save();
+    expect(open('apple', app.items).mix.get().interrupted).toBe('Second');
+  });
+
+  test('a newer save that fails does not bring back the settled one', async () => {
+    const next = signOutAndIn();
+    next.mix.save();
+    await app.save();
+    next.mix.confirmInterrupted('First');
+    await next.save({ kind: 'offline' });
+    expect(open('apple', app.items).mix.get().interrupted).toBeUndefined();
+  });
+
+  test('later changes to the old picks store nothing', () => {
+    const next = signOutAndIn();
+    app.picks.clear();
+    expect(open('apple', app.items).mix.get().mix).toEqual(next.mix.get().mix);
   });
 });
 
