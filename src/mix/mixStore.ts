@@ -71,6 +71,11 @@ export interface MixState {
 export interface MixStore extends ReadableStore<MixState> {
   /** Always makes a new order. Does nothing while saving. */
   shuffle(): void;
+  /**
+   * Makes a mix of other picks, with a name of its own. Returns a function that
+   * goes back to the mix and name before it. Does nothing while saving.
+   */
+  startFresh(): () => void;
   /** Call when Shuffle is shown. Keeps the order unless her picks changed. */
   open(): void;
   /** Call when any other screen is shown. */
@@ -246,6 +251,41 @@ export function createMixStore(
     });
   }
 
+  function startFresh() {
+    const earlier = store.get();
+    const { items } = picks.get().picks;
+    if (earlier.isSaving || items.length === 0) return () => {};
+    // Only this kind is still true once there is another mix to save.
+    const findUnconfirmed = ({ failure }: MixState) =>
+      failure?.kind === 'save-unconfirmed' ? failure : undefined;
+    update({
+      mix: shuffleMix(
+        items.map(({ song }) => song),
+        random,
+      ),
+      name: suggestName(items, earlier.usedNames, today()),
+      isNameTyped: false,
+      missing: findLoading(),
+      failure: findUnconfirmed(earlier),
+      hasNews: earlier.hasNews && !earlier.failure,
+    });
+
+    return () => {
+      const latest = store.get();
+      if (latest.isSaving) return;
+      const { mix, name, isNameTyped, missing, usedNames, failure } = earlier;
+      const isNameSafe = latest.usedNames === usedNames;
+      update({
+        mix,
+        name: isNameSafe ? name : unusedName(name, latest.usedNames),
+        isNameTyped,
+        missing,
+        failure: findUnconfirmed(latest) ?? failure,
+      });
+      checkMissing();
+    };
+  }
+
   function setInterrupted(name: string | undefined) {
     storeSaving(storage, mode, name);
     update({ interrupted: name });
@@ -345,6 +385,7 @@ export function createMixStore(
     get: store.get,
     subscribe: store.subscribe,
     shuffle,
+    startFresh,
     open() {
       isOpen = true;
       const { mix, isSaving, failure } = store.get();
