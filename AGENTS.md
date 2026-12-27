@@ -28,8 +28,8 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/service.ts` | The `MusicService` interface |
 | `src/music/errors.ts` | Every way a service call can fail |
 | `src/music/createMusicService.ts` | The only place that chooses between services |
-| `src/music/demo/` | Demo service. A placeholder until #mx7 |
-| `src/music/apple/` | Apple Music service. A placeholder until #j4q |
+| `src/music/demo/` | Demo service, using the iTunes Search API. `recorded/` holds real replies for tests, with unused fields removed |
+| `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests |
@@ -53,6 +53,16 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Apple:** no Apple logos, icons, fonts or copied screens. "Apple Music" appears only as plain text.
 - **Dependencies:** add one only when it clearly earns its place, and say why in the commit.
 - **Commits:** small, with messages that explain why.
+
+## Demo mode and the iTunes Search API
+
+Checked 2026-12-27. [Apple's documentation](https://performance-partners.apple.com/search-api) is old, but doesn't call the API deprecated.
+
+- **Terms:** album art and previews may only be used to promote the store's content, beside a store badge that links to the item, and not for entertainment. We don't use Apple's badges, so the demo service leaves out `artworkUrl` and screens draw their own covers. We don't use previews either. **Don't publish a site in demo mode** unless billy decides to (#7eb).
+- **Rate limit:** Apple says about 20 calls a minute, and refused after about 45 quick searches here. One search is three calls. The service waits 300 ms for typing to pause and remembers results, but only an aborted `signal` cancels a replaced search, so always pass one.
+- **Being refused:** Apple sends a 403, or a 429 that browsers hide because it has no CORS header. `itunes.ts` tells a hidden 429 from being offline. A refusal can clear in 30 seconds, or last more than 10 minutes: on 2026-12-27, after a lot of testing, every search got a 403 from 01:21 until at least 01:33, whatever the store, browser or search type. We don't know what sets the length. `/lookup` kept working, so albums, artists and the example playlists still opened. Don't test live in bursts.
+- **iPhones:** never send `media=music`. Apple redirects iPhones to an address that fetch can't follow.
+- **Limits:** no ISRC, and at most 200 songs from an album or albums by an artist, with no way to get the rest.
 
 ## Secrets
 
