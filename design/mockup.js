@@ -240,7 +240,7 @@ const shuffle = ({
   html: `${back('picks', 'Your picks')}<div class="split split--shuffle"><div class="stack">
   <h1 tabindex="-1">Here’s your mix</h1><p>${spacing(list)}</p>${strip(list)}
   ${top}<div class="stack" style="--stack:var(--space-1)"><label for="pn"><strong>Playlist name</strong></label><input class="input" id="pn" value="${err ? '' : name}" ${err ? 'aria-invalid="true" aria-describedby="pe ph"' : 'aria-describedby="ph"'}>${err ? `<p class="err small" id="pe"><strong>Give your playlist a name so you can find it later.</strong></p>` : ''}<p class="small muted" id="ph">This saves as a new playlist. Your other playlists stay as they are.</p></div>
-  <details><summary>1 repeat left out ${icon('down')}</summary><p class="small">“Wildflower Motorway” is on both Wildflower Motorway and The Best of June & the Lanterns. You’ll hear it once.</p></details>${saveBar(saving ? 'Saving…' : 'Save playlist', saving)}</div>
+  <details><summary>1 repeat left out ${icon('down')}</summary><p class="small">“Wildflower Motorway” is on both Wildflower Motorway and The Best of June & the Lanterns. Left out the one on The Best of June & the Lanterns.</p></details>${saveBar(saving ? 'Saving…' : 'Save playlist', saving)}</div>
   <div><h2 class="vh">Song order</h2><ol>${list.map((s, i) => row(s, `<span class="num">${i + 1}</span>${cover(alb(s).h, s.a)}`, '')).join('')}</ol></div></div>`,
 });
 const lists = ['Sunday roast', 'Road trip', '20 Dec shuffle'];
