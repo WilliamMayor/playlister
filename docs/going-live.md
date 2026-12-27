@@ -157,7 +157,7 @@ Git ignores `.env.local`, so it won't be published. Delete it to go back to demo
 | **Sign the Apple token** fails at the `configure-pages` step | Pages isn't switched on. See [Send the code and publish](#send-the-code-and-publish), step 2 |
 | It says `APPLE_MUSIC_ORIGIN` is wrong | Your site has a custom domain without HTTPS. Turn on **Enforce HTTPS** in **Settings**, **Pages** |
 | It says the key ID or team ID is missing, but you added it | It is saved as a secret. Delete it there, and add it under Variables |
-| "The token was signed but did not reach this job" | The key ID or team ID is saved in both places. Delete the secret one |
+| "The token was signed but did not reach this job", or the `apple-token` artifact is missing | Run **Deploy** again. If it still fails, the workflow needs fixing |
 | "No Apple settings found, so nothing was published" | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again |
 | The site is a demo | `PUBLISH_DEMO` is on and the Apple settings are missing, or were added after the last run. Add them, delete `PUBLISH_DEMO`, then run **Deploy** again |
 | Sign-in worked before and has stopped for everyone | Check that **Deploy** is enabled and has run lately, then that your Apple membership hasn't ended |
