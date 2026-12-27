@@ -3,7 +3,7 @@ import { createMixStore, type MixStore } from './mix/mixStore.ts';
 import type { MusicService } from './music/service.ts';
 import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
-import { createRouter, type Router } from './router.ts';
+import type { Router } from './router.ts';
 import { createSearchStore, type SearchStore } from './search/searchStore.ts';
 import { createStore, type ReadableStore } from './store.ts';
 
@@ -35,10 +35,11 @@ export interface Stores {
     artistAlbums: Map<string, readonly Album[]>;
     albumSongs: Map<string, readonly Song[]>;
   };
+  /** Stops everything still running, because other stores will replace these. */
+  close(): void;
 }
 
-export function createStores(service: MusicService): Stores {
-  const router = createRouter();
+export function createStores(service: MusicService, router: Router): Stores {
   const announcement = createStore<Announcement>({ text: '' });
   // A new object each time, so that the same words are spoken again.
   const announce = (text: string) => announcement.set({ text });
@@ -54,10 +55,10 @@ export function createStores(service: MusicService): Stores {
     const { screen } = router.get();
     if (screen === 'shuffle') mix.open();
     else mix.close();
-    if (screen === 'saved') mix.dismissNews();
+    if (screen === 'saved' && !mix.get().failure) mix.dismissNews();
   };
   followRoute();
-  router.subscribe(followRoute);
+  const stopFollowing = router.subscribe(followRoute);
   return {
     service,
     router,
@@ -71,11 +72,16 @@ export function createStores(service: MusicService): Stores {
     }),
     opened: { artists: new Map(), albums: new Map() },
     loaded: { artistAlbums: new Map(), albumSongs: new Map() },
+    close() {
+      stopFollowing();
+      mix.close();
+      picks.stopAddingAll();
+    },
   };
 }
 
 /** Even reading `localStorage` throws if the browser blocks it. */
-function browserStorage(): Storage | undefined {
+export function browserStorage(): Storage | undefined {
   try {
     return localStorage;
   } catch {

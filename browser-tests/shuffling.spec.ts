@@ -1,11 +1,13 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import { type MockItunes, mockItunes, usualReply } from './mockItunes.ts';
+import { startInDemo } from './startInDemo.ts';
 
 let itunes: MockItunes;
 
 test.beforeEach(async ({ page }) => {
   itunes = await mockItunes(page);
+  await startInDemo(page);
 });
 
 const button = (page: Page, name: string) =>
@@ -210,6 +212,13 @@ test('starting a new mix can be undone', async ({ page }) => {
   await expect(button(page, 'Shuffle 15 songs')).toBeVisible();
 });
 
+test('the demo can be left from its last screen', async ({ page }) => {
+  await pickTwoAlbums(page);
+  await button(page, 'Save playlist').click();
+  await button(page, 'Leave the demo').click();
+  await expect(page).toHaveTitle('Welcome – Playlister');
+});
+
 test('with nothing to show, Shuffle and Saved go to Find', async ({ page }) => {
   for (const hash of ['#shuffle', '#saved']) {
     await page.goto('about:blank');
@@ -290,13 +299,6 @@ test('shuffling moves the songs, unless she prefers less motion', async ({
 });
 
 test.describe('accessibility', () => {
-  const sizes = {
-    'a small phone': { width: 320, height: 568 },
-    // A 1280px window at 200% zoom.
-    '200% zoom': { width: 640, height: 400 },
-    desktop: { width: 1280, height: 800 },
-  };
-
   /** Picks on any size of window, where the buttons differ. */
   async function openShuffle(page: Page) {
     await search(page);
@@ -314,15 +316,15 @@ test.describe('accessibility', () => {
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await openShuffle(page);
-        await check(page);
+        await checkAccessibility(page);
 
         await nameBox(page).fill('');
         await button(page, 'Save playlist').click();
-        await check(page);
+        await checkAccessibility(page);
         await nameBox(page).fill('L'.repeat(80));
         await button(page, 'Save playlist').click();
         await expect(heading(page)).toHaveText('That’s the end of the demo');
-        await check(page);
+        await checkAccessibility(page);
 
         const { lastSave } = await page.evaluate(() =>
           JSON.parse(localStorage['playlister:mix:demo']),
@@ -335,10 +337,10 @@ test.describe('accessibility', () => {
         await expect(page).toHaveTitle('Saved – Playlister');
         await expect(page.getByText('Make sure shuffle is off')).toBeVisible();
         await expect(page.getByText('Clear out old ones')).toBeVisible();
-        await check(page);
+        await checkAccessibility(page);
         await page.goBack();
         await expect(page.getByRole('alert')).toBeVisible();
-        await check(page);
+        await checkAccessibility(page);
       });
     }
 
@@ -347,52 +349,16 @@ test.describe('accessibility', () => {
     }) => {
       await page.setViewportSize(viewport);
       await openShuffle(page);
-      await tabTo(page, 'Shuffle again');
+      await tabTo(page, button(page, 'Shuffle again'));
       const before = await order(page);
       await page.keyboard.press('Enter');
       await expect.poll(() => order(page)).not.toEqual(before);
-      await tabTo(page, 'Save playlist');
+      await tabTo(page, button(page, 'Save playlist'));
       await page.keyboard.press('Enter');
       await expect(heading(page)).toHaveText('That’s the end of the demo');
-      await tabTo(page, 'Start a new mix');
+      await tabTo(page, button(page, 'Start a new mix'));
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/#search$/);
     });
-  }
-
-  async function check(page: Page) {
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(violations.map(({ id, nodes }) => [id, nodes[0]?.html])).toEqual([]);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  }
-
-  /** Tabs to a button, checking that nothing covers any stop on the way. */
-  async function tabTo(page: Page, name: string) {
-    for (let presses = 0; presses < 40; presses++) {
-      await page.keyboard.press('Tab');
-      const focused = await page.evaluate(() => {
-        const element = document.activeElement;
-        if (!element || element === document.body) return { text: '' };
-        const { left, top, width, height } = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-          left + width / 2,
-          top + height / 2,
-        );
-        const isCovered =
-          !hit || !(element.contains(hit) || hit.contains(element));
-        return {
-          text: element.textContent,
-          covered: isCovered ? element.outerHTML.slice(0, 200) : undefined,
-        };
-      });
-      expect(focused.covered).toBeUndefined();
-      if (focused.text === name) return;
-    }
-    throw new Error(`Never reached “${name}” by pressing Tab.`);
   }
 });

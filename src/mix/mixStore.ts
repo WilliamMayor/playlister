@@ -59,7 +59,7 @@ export interface MixState {
   saveCount: number;
   failure: SaveFailure | undefined;
   lastSave: LastSave | undefined;
-  /** A save finished while she was on another screen. */
+  /** How a save ended needs saying on whichever screen she is on. */
   hasNews: boolean;
   /** The name of a playlist that was being saved when the page closed. */
   interrupted: string | undefined;
@@ -78,6 +78,7 @@ export interface MixStore extends ReadableStore<MixState> {
   /** Does nothing if already saving, or without a name. */
   save(): void;
   dismissFailure(): void;
+  /** Also forgets the failure, if that was the news. */
   dismissNews(): void;
   dismissInterrupted(): void;
   /** Another tab may have finished the save, or dismissed the message. */
@@ -121,7 +122,8 @@ export function createMixStore(
     saveCount: 0,
     failure: stored?.failure,
     lastSave: stored?.lastSave,
-    hasNews: false,
+    // She may not have seen it, and the playlist could be there.
+    hasNews: stored?.failure?.kind === 'save-unconfirmed',
     interrupted,
     usedNames: withName(stored?.usedNames ?? [], interrupted),
   });
@@ -317,7 +319,8 @@ export function createMixStore(
       update({ failure: undefined });
     },
     dismissNews() {
-      show({ hasNews: false });
+      if (store.get().failure) update({ failure: undefined, hasNews: false });
+      else show({ hasNews: false });
     },
     dismissInterrupted() {
       setInterrupted(undefined);

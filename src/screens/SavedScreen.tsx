@@ -4,9 +4,11 @@ import { useStores } from '../stores.ts';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
 import { count } from '../ui/words.ts';
+import { useVisit } from '../visit.ts';
 
 export function SavedScreen({ save }: { save: LastSave }) {
   const { router, mix } = useStores();
+  const { leave } = useVisit();
   const hues = mixHues(save);
   const strip = <MixStrip hues={save.songs.map(({ id }) => hues.get(id))} />;
   const startOver = (
@@ -41,7 +43,12 @@ export function SavedScreen({ save }: { save: LastSave }) {
           Every save makes a new playlist. Playlister can’t delete them, so you
           would remove old ones in the Music app.
         </p>
-        <div className="btns">{startOver}</div>
+        <div className="btns">
+          {startOver}
+          <button className="btn" type="button" onClick={leave}>
+            Leave the demo
+          </button>
+        </div>
       </div>
     );
   }

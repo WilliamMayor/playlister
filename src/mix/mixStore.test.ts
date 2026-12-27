@@ -324,6 +324,20 @@ describe('saving', () => {
     expect(next.mix.get().failure).toBeDefined();
   });
 
+  // A browser cancels the request as the page closes, so this is also how a
+  // page closed mid-save can end.
+  test('an unconfirmed save is news on every visit, until dismissed', async () => {
+    app.mix.open();
+    await app.save({ kind: 'save-unconfirmed' });
+    const next = open('apple', app.items);
+    expect(next.mix.get().hasNews).toBe(true);
+    next.mix.dismissNews();
+    expect(open('apple', app.items).mix.get()).toMatchObject({
+      hasNews: false,
+      failure: undefined,
+    });
+  });
+
   test('other failures are not kept once she shuffles or reloads', async () => {
     app.mix.open();
     await app.save({ kind: 'offline' });
