@@ -34,7 +34,7 @@ export async function savePlaylist(
   await session.request(LIBRARY_PLAYLISTS, { params: { limit: 1 } });
 
   const id = await create(session, name, description, songs);
-  const playlist = { id, name, simulated: false };
+  const playlist = { id, name };
 
   for (let done = BATCH_SIZE; done < songs.length; done += BATCH_SIZE) {
     try {

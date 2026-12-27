@@ -2,22 +2,23 @@
 
 A web app for Apple Music subscribers: pick songs and albums, and it saves them as a new playlist in an order that feels properly shuffled.
 
-It runs entirely in the browser. It makes playlists and doesn't play music. Without an Apple developer token it offers only a demo, where nothing is saved to Apple Music.
+It runs entirely in the browser. It makes playlists and doesn't play music.
 
 Not affiliated with or endorsed by Apple.
 
-## Try the demo
+## Run it
 
-With [mise](https://mise.jdx.dev) installed, run these two commands in this folder. mise fetches the right version of Node by itself.
+You need an Apple Music subscription, and an Apple developer token, which takes a paid Apple Developer membership.
 
-```sh
-mise exec -- npm ci               # once, to install
-mise exec -- npm run dev -- --open  # start it and open your browser
-```
+1. With [mise](https://mise.jdx.dev) installed, run this once in this folder. mise fetches the right version of Node by itself.
 
-Press **Try the demo**. It searches real music, but nothing is saved to Apple Music. Press Ctrl+C in the terminal to stop it.
+   ```sh
+   mise exec -- npm ci
+   ```
 
-If searching says Apple is asking us to slow down, the example playlists under **Your playlists** still work.
+2. Make a token for your own computer, then start the app: follow [Run it on your own computer with real Apple Music](docs/going-live.md#run-it-on-your-own-computer-with-real-apple-music).
+
+Without a token the app still opens, but only on its Welcome page, where nobody can sign in. The checks below need no token.
 
 ![Picking albums on a phone](docs/screenshots/phone-light-results-picked.png)
 
@@ -33,14 +34,14 @@ npm run check         # everything below, in order
 npm run lint          # Biome: lint, format and import order (lint:fix fixes them)
 npm run typecheck
 npm test              # unit tests
-npm run build         # static site in dist/
-npm run test:browser  # browser tests against dist/, so build first
+npm run build:tests   # the two builds that the browser tests use
+npm run test:browser  # browser tests, with a stand-in for Apple Music
 ```
 
-Browser tests run in Playwright's container image, so they need [Podman](https://podman.io) but no browser. The first run downloads the image, about 3 GB. `npm run preview` serves `dist/` if you want to look at the build yourself.
+Browser tests run in Playwright's container image, so they need [Podman](https://podman.io) but no browser. The first run downloads the image, about 3 GB. `npm run build` makes the real site in `dist/`, and `npm run preview` serves it if you want to look at it yourself.
 
 The build uses relative addresses, so it works from any path, including `/playlister/` on GitHub Pages.
 
-To publish it, or use real Apple Music on your own computer, follow [docs/going-live.md](docs/going-live.md).
+To publish it, follow [docs/going-live.md](docs/going-live.md).
 
 Working on the code? Read [AGENTS.md](AGENTS.md).

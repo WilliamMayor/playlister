@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Served from a sub-path because GitHub Pages does the same.
-const demoUrl = 'http://localhost:4173/playlister/';
+const noTokenUrl = 'http://localhost:4173/playlister/';
 /** Built with a made-up Apple token. See `build:tests` in package.json. */
 const appleUrl = 'http://localhost:4174/playlister/';
 // Vite otherwise refuses a second server for one project. These two serve
@@ -18,20 +18,20 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   projects: [
     {
-      name: 'demo only',
-      testIgnore: '*.apple.spec.ts',
-      use: { ...chrome, baseURL: demoUrl },
+      name: 'mocked Apple Music',
+      testIgnore: '*.no-token.spec.ts',
+      use: { ...chrome, baseURL: appleUrl },
     },
     {
-      name: 'mocked Apple Music',
-      testMatch: '*.apple.spec.ts',
-      use: { ...chrome, baseURL: appleUrl },
+      name: 'no Apple token',
+      testMatch: '*.no-token.spec.ts',
+      use: { ...chrome, baseURL: noTokenUrl },
     },
   ],
   webServer: [
     {
       command: `${preview} --port 4173`,
-      url: demoUrl,
+      url: noTokenUrl,
       reuseExistingServer: false,
     },
     {

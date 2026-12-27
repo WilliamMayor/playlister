@@ -9,4 +9,6 @@ The full design brief is `design-brief.md` on Kando task #eda.
 - `mockup.js`, `index.html`: for looking at only. Do not reuse; the shuffle in it is a stand-in.
 - `fonts/`: Figtree and Bricolage Grotesque, both under the SIL Open Font License (texts included).
 
+The mockup still shows a demo, which the app no longer has.
+
 All artists, albums and songs in the mockup are invented.

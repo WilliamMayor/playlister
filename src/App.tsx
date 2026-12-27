@@ -6,9 +6,9 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { savingKey } from './mix/storedMix.ts';
+import { SAVING_KEY } from './mix/storedMix.ts';
 import type { MusicFailure } from './music/errors.ts';
-import { storageKey } from './picks/storedPicks.ts';
+import { PICKS_KEY } from './picks/storedPicks.ts';
 import { hashFor, type Route } from './router.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { ArtistScreen } from './screens/ArtistScreen.tsx';
@@ -43,16 +43,15 @@ export function App({ visit }: { visit: Visit }) {
 }
 
 function Shell() {
-  const { service, picks } = useStores();
-  const visit = useVisit();
-  const { entered } = useStore(visit);
+  const { picks } = useStores();
+  const { entered } = useStore(useVisit());
   const { items } = useStore(picks).picks;
   const screen = useScreen();
   useOutsideChanges();
 
   const { route, title } = screen;
   const id = 'id' in route ? route.id : '';
-  const screenKey = `${service.mode} ${route.screen} ${id}`;
+  const screenKey = `${route.screen} ${id}`;
   useScreenChange(screenKey, title);
   const { signOut, signOutProblem } = useSignOut(screenKey);
   const isPicks = route.screen === 'picks';
@@ -77,16 +76,6 @@ function Shell() {
       <button className="skip" type="button" onClick={focusHeading}>
         Skip to content
       </button>
-      {entered && service.mode === 'demo' && (
-        <section className="demo" aria-label="Demo">
-          <span>
-            <strong>Demo.</strong> Nothing is saved to Apple Music.
-          </span>
-          <button type="button" onClick={visit.leave}>
-            Leave demo
-          </button>
-        </section>
-      )}
       <header className="top">
         <a
           className="brand"
@@ -97,7 +86,7 @@ function Shell() {
           <Mark />
           Playlister
         </a>
-        {entered && service.mode === 'apple' && (
+        {entered && (
           <button className="btn btn--quiet" type="button" onClick={signOut}>
             Sign out
           </button>
@@ -235,8 +224,8 @@ function useScreen(): Screen {
       }
       case 'saved': {
         if (!lastSave) return undefined;
-        const title = lastSave.simulated ? 'End of the demo' : 'Saved';
-        return { route, title, content: <SavedScreen save={lastSave} /> };
+        const content = <SavedScreen save={lastSave} />;
+        return { route, title: 'Saved', content };
       }
     }
   }
@@ -274,12 +263,12 @@ function useScreenChange(key: string, title: string) {
 
 /** Hidden tabs don't search, and picks may change in another tab. */
 function useOutsideChanges() {
-  const { service, picks, search, mix } = useStores();
+  const { picks, search, mix } = useStores();
   useEffect(() => {
     const onVisibility = () => search.setVisible(!document.hidden);
     const onStorage = ({ key }: StorageEvent) => {
-      if (key === storageKey(service.mode) || key === null) picks.reload();
-      if (key === savingKey(service.mode) || key === null) {
+      if (key === PICKS_KEY || key === null) picks.reload();
+      if (key === SAVING_KEY || key === null) {
         mix.recheckInterrupted();
       }
     };
@@ -290,7 +279,7 @@ function useOutsideChanges() {
       document.removeEventListener('visibilitychange', onVisibility);
       removeEventListener('storage', onStorage);
     };
-  }, [service, picks, search, mix]);
+  }, [picks, search, mix]);
 }
 
 function Announcer() {

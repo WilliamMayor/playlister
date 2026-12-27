@@ -1,15 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import { type MockApple, mockApple } from './mockApple.ts';
-import { mockItunes } from './mockItunes.ts';
-
-// This build has a made-up Apple token, and Apple is mocked.
 
 let apple: MockApple;
 
 test.beforeEach(async ({ page }) => {
   apple = await mockApple(page);
-  await mockItunes(page);
 });
 
 const button = (page: Page, name: string) =>
@@ -38,7 +34,6 @@ test('signs in, stays signed in after a reload, and signs out', async ({
 }) => {
   await signIn(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Demo' })).toHaveCount(0);
   await pickRealAlbum(page);
 
   await page.reload();
@@ -73,26 +68,6 @@ test('says so while it checks an earlier sign-in', async ({ page }) => {
   );
   release();
   await expect(signInButton(page)).toBeVisible();
-});
-
-test('demo and real picks never mix', async ({ page }) => {
-  await page.goto('./');
-  await button(page, 'Try the demo').click();
-  await page.getByRole('searchbox').fill('lanterns');
-  await button(page, 'Add all 6 songs on Night Bus').click();
-  await expect(picks(page).getByText('Whole album · 6 songs')).toBeVisible();
-  await page.reload();
-  await button(page, 'Leave demo').click();
-
-  await signInButton(page).click();
-  await expect(picks(page).getByText('Nothing picked yet.')).toBeVisible();
-  await expect(page.getByRole('searchbox')).toHaveValue('');
-  await pickRealAlbum(page);
-
-  await button(page, 'Sign out').click();
-  await button(page, 'Try the demo').click();
-  await expect(picks(page).getByText('Whole album · 6 songs')).toBeVisible();
-  await expect(picks(page).getByText('Real Album')).toHaveCount(0);
 });
 
 test('an album still loading when she signs out is not added', async ({
@@ -196,24 +171,24 @@ test('a failed sign-out is not mentioned on the next screen', async ({
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('a sign-in that fails once she is in the demo leaves her place alone', async ({
+test('a sign-in that fails once another has worked leaves her place alone', async ({
   page,
 }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('https://api.music.apple.com/v1/me/**', async (route) => {
-    await held;
-    await route.fallback();
-  });
-  apple.personalStatus = 401;
   await page.setViewportSize({ width: 320, height: 400 });
   await page.goto('./');
+  // Apple is slow to refuse the first press, and accepts the second.
+  apple.override = (url) =>
+    url.pathname.startsWith('/v1/me/') ? held.then(() => 401) : undefined;
   const asked = page.waitForRequest('https://api.music.apple.com/v1/me/**');
   await signInButton(page).click();
   await asked;
-  await button(page, 'Try the demo').click();
+  apple.override = undefined;
+  await signInButton(page).click();
+  await expect(page).toHaveTitle('Find music – Playlister');
   await page.getByRole('searchbox').fill('lanterns');
   await expect(button(page, 'Add all 6 songs on Night Bus')).toBeVisible();
   await page.evaluate(() => scrollTo(0, 200));
@@ -237,7 +212,9 @@ test('no subscription is explained, and another account can be used', async ({
   await expect(alert).toContainText(
     'This account has no Apple Music subscription',
   );
-  await expect(button(page, 'Try the demo')).toHaveCount(2);
+  await expect(alert.getByRole('button')).toHaveText([
+    'Use a different account',
+  ]);
 
   apple.personalStatus = 200;
   await button(page, 'Use a different account').click();
@@ -251,8 +228,6 @@ test('an expired developer token is explained', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText(
     'This is a problem with the site, not with your account.',
   );
-  await button(page, 'Try the demo').click();
-  await expect(page.getByRole('region', { name: 'Demo' })).toBeVisible();
 });
 
 for (const [name, viewport] of Object.entries(sizes)) {

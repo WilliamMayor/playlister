@@ -1,4 +1,3 @@
-import type { MusicMode } from '../music/service.ts';
 import type { Song } from '../music/types.ts';
 import {
   type KnownAlbum,
@@ -13,14 +12,14 @@ export type PicksStorage = globalThis.Pick<Storage, 'getItem' | 'setItem'>;
 /** Change this if what is stored changes shape. Older data is then ignored. */
 const VERSION = 1;
 
-/** Separate for each mode, because song IDs mean nothing in the other one. */
-export function storageKey(mode: MusicMode): string {
-  return `playlister:picks:${mode}`;
-}
+/**
+ * This and the names in storedMix.ts end in "apple" because there was once a
+ * demo too. Changing them would lose what she has stored.
+ */
+export const PICKS_KEY = 'playlister:picks:apple';
 
 export function savePicks(
   storage: PicksStorage | undefined,
-  mode: MusicMode,
   { items, albums }: Picks,
 ): void {
   const picked = pickedIds({ items, albums });
@@ -29,19 +28,16 @@ export function savePicks(
   );
   const text = JSON.stringify({ version: VERSION, items, albums: inUse });
   try {
-    storage?.setItem(storageKey(mode), text);
+    storage?.setItem(PICKS_KEY, text);
   } catch {
     // Full or blocked. Her picks still work until the page closes.
   }
 }
 
 /** Starts empty if there is nothing stored, or it is damaged. */
-export function loadPicks(
-  storage: PicksStorage | undefined,
-  mode: MusicMode,
-): Picks {
+export function loadPicks(storage: PicksStorage | undefined): Picks {
   try {
-    const text = storage?.getItem(storageKey(mode));
+    const text = storage?.getItem(PICKS_KEY);
     return (text && readPicks(JSON.parse(text))) || noPicks;
   } catch {
     return noPicks;

@@ -78,7 +78,7 @@ describe('fake music service', () => {
     });
     const second = await service.createPlaylist({ name: 'Mix', songs: [one] });
 
-    expect(first).toMatchObject({ name: 'Mix', simulated: true });
+    expect(first).toMatchObject({ name: 'Mix' });
     expect(second.id).not.toBe(first.id);
     expect(service.created.map(({ songs }) => songs)).toEqual([
       [other, one],
@@ -88,12 +88,6 @@ describe('fake music service', () => {
       other,
       one,
     ]);
-  });
-
-  it('only simulates saving in demo mode', async () => {
-    const service = createFakeMusicService({ mode: 'apple' });
-    const saved = await service.createPlaylist({ name: 'Mix', songs: [one] });
-    expect(saved.simulated).toBe(false);
   });
 
   it('fails the next call with a chosen failure, once', async () => {
@@ -117,7 +111,6 @@ describe('fake music service', () => {
 
   it('signs in and out, telling listeners until they stop', async () => {
     const service = createFakeMusicService({
-      mode: 'apple',
       signInState: 'signed-out',
     });
     const listener = vi.fn();
@@ -134,11 +127,5 @@ describe('fake music service', () => {
     await service.signOut();
     expect(service.getSignInState()).toBe('signed-out');
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it('stays signed in when the demo signs out', async () => {
-    const service = setUp();
-    await service.signOut();
-    expect(service.getSignInState()).toBe('signed-in');
   });
 });

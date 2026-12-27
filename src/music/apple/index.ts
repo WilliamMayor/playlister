@@ -66,7 +66,6 @@ export function createAppleMusicService(developerToken: string): MusicService {
   }
 
   return {
-    mode: 'apple',
     getSignInState: session.getState,
     onSignInStateChange: session.onStateChange,
     signIn: session.signIn,

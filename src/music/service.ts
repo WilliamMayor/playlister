@@ -8,8 +8,6 @@ import type {
   Song,
 } from './types.ts';
 
-export type MusicMode = 'demo' | 'apple';
-
 /** `checking` lasts until the service knows whether an earlier sign-in holds. */
 export type SignInState = 'checking' | 'signed-out' | 'signed-in';
 
@@ -32,13 +30,9 @@ export interface ListOptions extends RequestOptions {
  * resolves with empty lists.
  *
  * Lists are always complete. Services follow pagination themselves, except in
- * `search`, which returns only the best matches. The demo is the exception: it
- * stops at 200, the most Apple's public search gives.
+ * `search`, which returns only the best matches.
  */
 export interface MusicService {
-  readonly mode: MusicMode;
-
-  /** The demo needs no account, so it is always `signed-in`. */
   getSignInState(): SignInState;
   /** Calls `listener` after each change. Returns a function that stops it. */
   onSignInStateChange(listener: () => void): () => void;

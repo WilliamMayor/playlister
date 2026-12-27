@@ -1,13 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
-import { type MockItunes, mockItunes } from './mockItunes.ts';
-import { startInDemo } from './startInDemo.ts';
+import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 
-let itunes: MockItunes;
+let apple: MockApple;
 
 test.beforeEach(async ({ page }) => {
-  itunes = await mockItunes(page);
-  await startInDemo(page);
+  apple = await mockApple(page);
+  await startSignedIn(page);
 });
 
 const button = (page: Page, name: string) =>
@@ -58,7 +57,7 @@ test('one press makes a mix of only that playlist, and Undo brings back the last
   await expect(unusable).toBeHidden();
   await page.getByText('Show the song').click();
   await expect(unusable.getByRole('listitem')).toHaveText([
-    'Rainy Window (Home Demo)The Made-Up Band',
+    'Rainy WindowThe Made-Up Band',
   ]);
 
   await button(page, 'Shuffle again').click();
@@ -85,7 +84,7 @@ test('with no picks to lose, there is nothing to undo', async ({ page }) => {
   await expect(title(page)).toHaveText('Here’s your mix');
   await expect(toast(page)).toHaveCount(0);
   await button(page, 'Save playlist').click();
-  await expect(title(page)).toHaveText('That’s the end of the demo');
+  await expect(title(page)).toContainText('is saved');
   // What was left out was about the visit to Shuffle that has ended.
   await page.goBack();
   await expect(title(page)).toHaveText('Here’s your mix');
@@ -94,13 +93,13 @@ test('with no picks to lose, there is nothing to undo', async ({ page }) => {
 
 test('offline, then trying again', async ({ page }) => {
   await mixAnAlbum(page);
-  itunes.override = () => 'offline';
+  apple.override = () => 'offline';
   await button(page, 'Reshuffle Quiet Sunday').click();
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('“Quiet Sunday” wasn’t reshuffled');
   await expect(alert).toContainText('Your picks haven’t changed.');
   await expect(title(page)).toBeFocused();
-  itunes.override = undefined;
+  apple.override = undefined;
   await button(page, 'Try again').click();
   await expect(title(page)).toHaveText('Here’s your mix');
   await expect(toast(page)).toContainText('Replaced your 8 picks');
@@ -110,10 +109,11 @@ test('adding a playlist takes the place of what was said about reshuffling', asy
   page,
 }) => {
   await page.goto('./#playlists');
-  itunes.override = () => 'offline';
+  await expect(button(page, 'Reshuffle Quiet Sunday')).toBeVisible();
+  apple.override = () => 'offline';
   await button(page, 'Reshuffle Quiet Sunday').click();
   await expect(message(page, '“Quiet Sunday” wasn’t reshuffled')).toBeVisible();
-  itunes.override = undefined;
+  apple.override = undefined;
   await button(page, 'Add Quiet Sunday').click();
   await expect(
     message(page, 'Added 7 songs from “Quiet Sunday”'),

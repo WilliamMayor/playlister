@@ -45,8 +45,6 @@ export interface LastSave {
   /** In the order saved. */
   songs: readonly Song[];
   albums: Mix['albums'];
-  /** True in the demo, where nothing was saved. */
-  simulated: boolean;
 }
 
 /** An album or playlist that was still loading when she shuffled. */
@@ -123,7 +121,7 @@ export interface MixStore extends ReadableStore<MixState> {
 interface MixOptions {
   storage: MixStorage | undefined;
   announce(text: string): void;
-  /** Saved, or in the demo pretended to, while Shuffle is still open. */
+  /** Saved, while Shuffle is still open. */
   onSaved(): void;
   /** A save worked after `stop`. */
   onLateSave(name: string): void;
@@ -132,7 +130,7 @@ interface MixOptions {
 }
 
 export function createMixStore(
-  service: Pick<MusicService, 'mode' | 'createPlaylist'>,
+  service: Pick<MusicService, 'createPlaylist'>,
   picks: Pick<PicksStore, 'get' | 'subscribe' | 'clear'>,
   {
     storage,
@@ -143,12 +141,11 @@ export function createMixStore(
     today = () => new Date(),
   }: MixOptions,
 ): MixStore {
-  const { mode } = service;
-  const stored = loadMix(storage, mode);
-  const interrupted = loadSaving(storage, mode);
+  const stored = loadMix(storage);
+  const interrupted = loadSaving(storage);
   const store = createStore<MixState>({
     mix: stored?.mix,
-    leaveOut: loadLeaveOut(storage, mode),
+    leaveOut: loadLeaveOut(storage),
     name: stored?.name ?? '',
     isNameTyped: stored?.isNameTyped ?? false,
     missing: (stored?.missing ?? []).map((album) => ({
@@ -176,7 +173,7 @@ export function createMixStore(
   function update(changes: Partial<MixState>) {
     show(changes);
     const { failure, missing, ...state } = store.get();
-    saveMix(storage, mode, {
+    saveMix(storage, {
       usedNames: state.usedNames,
       mix: state.mix,
       name: state.name,
@@ -297,7 +294,7 @@ export function createMixStore(
     const { mix, leaveOut: before, isSaving } = store.get();
     if (isSaving || before[choice] === isOn) return;
     const leaveOut = { ...before, [choice]: isOn };
-    saveLeaveOut(storage, mode, leaveOut);
+    saveLeaveOut(storage, leaveOut);
     const songs = pickedSongs();
     if (!mix || songs.length === 0) {
       show({ leaveOut });
@@ -344,19 +341,19 @@ export function createMixStore(
   }
 
   function setInterrupted(name: string | undefined) {
-    storeSaving(storage, mode, name);
+    storeSaving(storage, name);
     update({ interrupted: name });
   }
 
   /** The newer store has its own mix, and may be saving it. */
   function recordLateSave(name: string) {
-    if (loadSaving(storage, mode) === name) {
-      storeSaving(storage, mode, undefined);
+    if (loadSaving(storage) === name) {
+      storeSaving(storage, undefined);
     }
-    const latest = loadMix(storage, mode);
+    const latest = loadMix(storage);
     if (latest) {
       const usedNames = withName(latest.usedNames, name);
-      saveMix(storage, mode, { ...latest, usedNames });
+      saveMix(storage, { ...latest, usedNames });
     }
     onLateSave(name);
   }
@@ -372,9 +369,9 @@ export function createMixStore(
       hasNews: false,
     });
     announce('Saving…');
-    if (mode !== 'demo') storeSaving(storage, mode, name);
+    storeSaving(storage, name);
     try {
-      const { simulated } = await service.createPlaylist({
+      await service.createPlaylist({
         name,
         songs: mix.songs,
       });
@@ -382,13 +379,13 @@ export function createMixStore(
         recordLateSave(name);
         return;
       }
-      storeSaving(storage, mode, undefined);
+      storeSaving(storage, undefined);
       const usedNames = withName(store.get().usedNames, name);
       const { songs, albums } = mix;
       update({
         // Until Saved is shown, another press would make a second playlist.
         isSaving: isOpen,
-        lastSave: { name, songs, albums, simulated },
+        lastSave: { name, songs, albums },
         usedNames,
         name: unusedName(name, usedNames),
         interrupted: undefined,
@@ -401,7 +398,7 @@ export function createMixStore(
     } catch (error) {
       // She is still told to look for it, which is right for any failure.
       if (isStopped) return;
-      storeSaving(storage, mode, store.get().interrupted);
+      storeSaving(storage, store.get().interrupted);
       update({
         isSaving: false,
         hasNews: !isOpen,
@@ -477,7 +474,7 @@ export function createMixStore(
       setInterrupted(undefined);
     },
     recheckInterrupted() {
-      if (!loadSaving(storage, mode)) show({ interrupted: undefined });
+      if (!loadSaving(storage)) show({ interrupted: undefined });
     },
     confirmInterrupted(name) {
       if (store.get().interrupted === name) show({ interrupted: undefined });

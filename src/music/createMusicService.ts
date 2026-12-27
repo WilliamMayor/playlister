@@ -1,20 +1,30 @@
 import { createAppleMusicService } from './apple/index.ts';
-import { createDemoMusicService } from './demo/index.ts';
-import type { MusicMode, MusicService } from './service.ts';
-
-/** Without an Apple developer token in the build, only the demo can work. */
-export function defaultMode(developerToken: string | undefined): MusicMode {
-  return developerToken ? 'apple' : 'demo';
-}
+import { MusicServiceError } from './errors.ts';
+import type { MusicService } from './service.ts';
 
 /** The only place that knows which services exist. */
 export function createMusicService(
-  mode: MusicMode,
   developerToken: string | undefined,
 ): MusicService {
-  if (mode === 'demo') return createDemoMusicService();
-  if (!developerToken) {
-    throw new Error('Apple Music mode needs a developer token in the build.');
-  }
-  return createAppleMusicService(developerToken);
+  return developerToken
+    ? createAppleMusicService(developerToken)
+    : createMissingMusicService();
+}
+
+/** For a build with no Apple token. Nobody can sign in, so nothing works. */
+function createMissingMusicService(): MusicService {
+  const fail = () =>
+    Promise.reject(new MusicServiceError({ kind: 'token-expired' }));
+  return {
+    getSignInState: () => 'signed-out',
+    onSignInStateChange: () => () => {},
+    signIn: fail,
+    signOut: fail,
+    search: fail,
+    getArtistAlbums: fail,
+    getAlbumSongs: fail,
+    getLibraryPlaylists: fail,
+    getPlaylistSongs: fail,
+    createPlaylist: fail,
+  };
 }
