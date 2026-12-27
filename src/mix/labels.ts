@@ -3,6 +3,12 @@ import { simplify } from '../shuffle/duplicates.ts';
 
 type Place = 'title' | 'album';
 
+/** Simplified text, whole and split at its commas, slashes and so on. */
+interface Words {
+  all: string;
+  parts: string[];
+}
+
 export interface CoverLabel {
   in: Place;
   as: 'cover' | 'karaoke' | 'tribute';
@@ -19,22 +25,24 @@ export interface CoverLabel {
 export function findLiveLabel(song: Song): Place | undefined {
   // As in "Oasis Live".
   const artist = `${simplify(song.artist)} `;
-  const read = (words: string) =>
-    saysLive(words) ||
-    (words.startsWith(artist) && saysLive(words.slice(artist.length))) ||
+  const read = ({ all, parts }: Words) =>
+    saysLive(all) ||
+    (all.startsWith(artist) && saysLive(all.slice(artist.length))) ||
+    // As in "Live, Paris 1977", but not "Live, Laugh, Love".
+    (!parts.some((part) => MOTTO.test(part)) && parts.some(saysLive)) ||
     undefined;
   return findLabel(song, read)?.in;
 }
 
 /** How a song is labelled as somebody else's, if it is. Most covers aren't. */
 export function findCoverLabel(song: Song): CoverLabel | undefined {
-  return findLabel(song, readCover);
+  return findLabel(song, ({ all }, isAlbumName) => readCover(all, isAlbumName));
 }
 
 /** Checks the song's title first, then its album's. */
 function findLabel<T>(
   { title, artist, albumTitle = '' }: Song,
-  read: (words: string, isAlbumName: boolean) => T | undefined,
+  read: (words: Words, isAlbumName: boolean) => T | undefined,
 ): { in: Place; as: T } | undefined {
   const song = splitTitle(title, /\s[-–—]+|[-–—]+\s/);
   for (const label of song.labels) {
@@ -46,7 +54,7 @@ function findLabel<T>(
   // the recording.
   const isNamedAfter = [song.name, simplify(artist)].includes(album.name);
   const as =
-    (isNamedAfter ? undefined : read(album.name, true)) ??
+    (isNamedAfter ? undefined : read({ all: album.name, parts: [] }, true)) ??
     album.labels.map((label) => read(label, false)).find(Boolean);
   return as && { in: 'album', as };
 }
@@ -58,7 +66,7 @@ function findLabel<T>(
 function splitTitle(
   title: string,
   separator: RegExp,
-): { name: string; labels: string[] } {
+): { name: string; labels: Words[] } {
   let outside = '';
   const inBrackets: string[] = [];
   let depth = 0;
@@ -69,15 +77,18 @@ function splitTitle(
     else if (depth > 0) inBrackets.push(part);
     else outside += part;
   }
-  const [name = '', ...labels] = [...outside.split(separator), ...inBrackets]
-    .map((text) => simplify(text.replaceAll('@', ' at ')))
-    .filter(Boolean);
-  return { name, labels };
+  const [name, ...labels] = [...outside.split(separator), ...inBrackets]
+    .map((text) => ({
+      all: simplify(text.replaceAll('@', ' at ')),
+      parts: text.split(/[,/;:|]|\s[-–—]+\s/).map(simplify),
+    }))
+    .filter(({ all }) => all);
+  return { name: name?.all ?? '', labels };
 }
 
 /** Words that can sit beside "live" and leave it a label. */
 const VERSION_WORDS = new Set(
-  `live the version versions acoustic unplugged session sessions recording
+  `live the and version versions acoustic unplugged session sessions recording
   recordings recorded performance concert concerts tour set take demo mix remix
   edit extended full original instrumental bonus track tracks single album ep lp
   vol volume disc cd remaster remastered digital digitally mono stereo studio
@@ -87,18 +98,37 @@ const LIVE_PHRASE =
   /\b(ao vivo|en vivo|en directo|recorded live|live (lounge|sessions?|versions?|recordings?|performances?|concerts?|broadcasts?|albums?))\b/;
 /** "Live at Leeds", but not "The World We Live in Now" or "Live in the Moment". */
 const LIVE_SOMEWHERE =
-  /(?<!\b(i|we|you|they|people|who|to|can|cant|dont|could|would|will|must|ill|well|let|long) )\blive (at|from|in|on) (?!(me|my|you|your|our|us|love|peace|harmony|fear|sin|forever|and|day|the (moment|now|past|present|future|dark|light|sun|sunshine))\b)/;
+  /(?<!\b(i|we|you|they|people|who|to|can|cant|dont|could|would|will|must|ill|well|let|long) )\blive ((at|from) (?!(me|my|you|your|our|us|peace|day)\b)|(in|on) (?!(me|my|you|your|our|us|love|peace|harmony|fear|sin|forever|and|day|the (moment|now|past|present|future|dark|light|sun|sunshine))\b)|with (?!(me|my|you|your|our|us|it|this|that|myself|yourself|a|or|and|out|love|fear)\b))/;
+/** "Live Radio Edit", but not "Live Your Life Remix". */
+const LIVE_KIND_OF_VERSION =
+  /^live (?!(and|or|your|my|our|his|her|a|it|for|forever|like|life|love|laugh|free|fast|wire|while|without|through|to|out|up|now|young|again|more|this|that)\b).+ (versions?|edit|mix|remix|session|take|medley|set|tour)( \d+)?$/;
+/** What comes before "live" when it means being alive, as in "Reasons to Live". */
+const BEING_ALIVE =
+  /\b(where|how)\b|\blet \w+$|\b(i|we|you|they|he|she|it|me|us|him|her|them|people|who|to|can|cant|dont|could|would|will|must|may|might|shall|should|ill|well|youll|theyll|gonna|wanna|let|long|and|or|not|never|always|still|love|laugh|learn|die|pray)$/;
+/** One part of a saying, such as "Live, Laugh, Love". */
+const MOTTO = /^((and|love|laugh|learn|die|dream|pray|let live)( |$))+$/;
 
 function saysLive(words: string): boolean {
-  const all = words.split(' ');
-  return (
+  if (
     LIVE_PHRASE.test(words) ||
     LIVE_SOMEWHERE.test(words) ||
-    (all.includes('live') &&
-      all.every(
-        (word) => VERSION_WORDS.has(word) || /^\d+(st|nd|rd|th|s)?$/.test(word),
-      ))
+    LIVE_KIND_OF_VERSION.test(words)
+  ) {
+    return true;
+  }
+  // As in "Live 1977" or "Wembley Live 1977".
+  const all = words.split(' ');
+  const at = all.lastIndexOf('live');
+  const before = all.slice(0, at);
+  return (
+    at >= 0 &&
+    all.slice(at + 1).every(isVersionWord) &&
+    (before.every(isVersionWord) || !BEING_ALIVE.test(before.join(' ')))
   );
+}
+
+function isVersionWord(word: string): boolean {
+  return VERSION_WORDS.has(word) || /^\d+(st|nd|rd|th|s)?$/.test(word);
 }
 
 const KARAOKE_VERSION =

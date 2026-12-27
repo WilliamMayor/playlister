@@ -88,7 +88,10 @@ export interface MixStore extends ReadableStore<MixState> {
    * have the same songs. Does nothing while saving.
    */
   setLeaveOut(choice: keyof LeaveOut, isOn: boolean): void;
-  /** Call when Shuffle is shown. Keeps the order unless her picks changed. */
+  /**
+   * Call when Shuffle is shown. Keeps the order, unless her picks or what she
+   * leaves out have changed.
+   */
   open(): void;
   /** Call when any other screen is shown. */
   close(): void;
