@@ -1,17 +1,19 @@
 import { expect, type Page, test } from '@playwright/test';
-import { checkFaults, sizes, tabTo } from './accessibility.ts';
+import { checkAccessibility as check, sizes, tabTo } from './accessibility.ts';
 import {
   type MockItunes,
   manyAlbums,
   mockItunes,
   usualReply,
 } from './mockItunes.ts';
+import { startInDemo } from './startInDemo.ts';
 
 const phone = { width: 390, height: 844 };
 let itunes: MockItunes;
 
 test.beforeEach(async ({ page }) => {
   itunes = await mockItunes(page);
+  await startInDemo(page);
 });
 
 const box = (page: Page) =>
@@ -184,7 +186,9 @@ test.describe('searching and picking', () => {
         },
       }),
     );
-    await openWithResults(page);
+    await page.goto('./');
+    await button(page, 'Try the demo').click(); // It can't be remembered.
+    await search(page);
     await button(page, 'Add Harbour Lights 1').click();
     await expect(
       panel(page).getByText('1 song', { exact: true }),
@@ -478,16 +482,16 @@ test.describe('accessibility', () => {
         collectionName: long,
       }));
     await openWithResults(page);
-    await checkFaults(page);
+    await check(page);
     await page.getByRole('link', { name: long, exact: true }).nth(1).click();
     await expect(button(page, 'Add all 8 songs')).toBeVisible();
-    await checkFaults(page);
+    await check(page);
 
     itunes.override = () => [];
     await page.getByRole('link', { name: 'search for this artist' }).click();
     await search(page, `lantrens${long}`);
     await expect(page.getByRole('heading', { name: 'Nothing' })).toBeVisible();
-    await checkFaults(page);
+    await check(page);
   });
 
   for (const [name, viewport] of Object.entries(sizes)) {
@@ -496,31 +500,31 @@ test.describe('accessibility', () => {
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto('./');
-        await checkFaults(page);
+        await check(page);
 
         await openWithResults(page);
         await button(page, 'Add all 6 songs on Night Bus').click();
         await expect(toast(page)).toBeVisible();
-        await checkFaults(page);
+        await check(page);
 
         itunes.override = () => 'offline';
         await button(page, 'Add all 8 songs on Harbour Lights').click();
         await expect(page.locator('.err')).toBeVisible();
         await page.getByRole('link', { name: 'June & the Lanterns' }).click();
         await expect(page.getByRole('alert')).toBeVisible();
-        await checkFaults(page);
+        await check(page);
 
         itunes.override = undefined;
         await button(page, 'Try again').click();
         await page.getByRole('link', { name: 'Wildflower Motorway' }).click();
         await expect(button(page, 'Add all 7 songs')).toBeVisible();
-        await checkFaults(page);
+        await check(page);
 
         await page.goto('./#picks');
         await expect(
           page.getByRole('heading', { name: 'Your picks' }),
         ).toBeVisible();
-        await checkFaults(page);
+        await check(page);
       });
     }
   }

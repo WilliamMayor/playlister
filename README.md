@@ -2,7 +2,7 @@
 
 A web app for Apple Music subscribers: pick songs and albums, and it saves them as a new playlist in an order that feels properly shuffled.
 
-It runs entirely in the browser. It makes playlists and doesn't play music. Without an Apple developer token it runs in demo mode, where nothing is saved to Apple Music.
+It runs entirely in the browser. It makes playlists and doesn't play music. Without an Apple developer token it offers only a demo, where nothing is saved to Apple Music.
 
 Not affiliated with or endorsed by Apple.
 

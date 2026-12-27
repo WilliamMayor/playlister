@@ -5,7 +5,7 @@
 # Dependencies and output
 node_modules/
 dist/
-dist-apple/
+dist-mock-apple/
 coverage/
 playwright-report/
 test-results/

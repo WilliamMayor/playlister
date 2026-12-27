@@ -8,8 +8,8 @@ export const sizes = {
   desktop: { width: 1280, height: 800 },
 };
 
-/** Fails if axe finds a fault, or anything runs off the side. */
-export async function checkFaults(page: Page) {
+/** No WCAG A or AA faults that axe can find, and nothing off the side. */
+export async function checkAccessibility(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -21,9 +21,13 @@ export async function checkFaults(page: Page) {
 }
 
 /** Tabs until `target` has focus, checking nothing covers any stop. */
-export async function tabTo(page: Page, target: Locator) {
+export async function tabTo(
+  page: Page,
+  target: Locator,
+  key: 'Tab' | 'Shift+Tab' = 'Tab',
+) {
   for (let presses = 0; presses < 80; presses++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
     const covered = await page.evaluate(() => {
       const focused = document.activeElement;
       if (!focused || focused === document.body) return 'nothing focused';

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:tests": "VITE_APPLE_MUSIC_TOKEN= vite build && VITE_APPLE_MUSIC_TOKEN=mock.eyJleHAiOjQxMDI0NDQ4MDB9.mock vite build --outDir dist-mock-apple",
     "preview": "vite preview",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
@@ -16,7 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "sh scripts/browser-tests.sh",
-    "check": "npm run lint && npm run typecheck && npm test && VITE_APPLE_MUSIC_TOKEN= npm run build && npm run test:browser"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build:tests && npm run test:browser"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
