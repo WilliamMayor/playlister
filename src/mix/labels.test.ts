@@ -53,6 +53,11 @@ describe('labelled live', () => {
     'Dreams (Acoustic and Live)',
     'Dreams (Live from the Sunshine Theatre)',
     'Dreams (Live at the Sun Dome)',
+    'Dreams (Live Medley)',
+    'Dreams (Live Jam)',
+    'Dreams (Live Duet)',
+    'Dreams (Live Stream)',
+    'Dreams (Live Bootleg)',
   ])('song: %s', (title) => {
     expect(findLiveLabel(titled(title))).toBe('title');
   });
@@ -78,6 +83,7 @@ describe('labelled live', () => {
     'Greatest Hits Live',
     'Greatest Hits Live (Deluxe Edition)',
     'Rumours Live with the London Players',
+    'Live Bootleg',
   ])('album: %s', (title) => {
     expect(findLiveLabel(on(title))).toBe('album');
   });

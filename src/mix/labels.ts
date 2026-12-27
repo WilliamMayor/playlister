@@ -92,7 +92,8 @@ const VERSION_WORDS = new Set(
   recordings recorded performance concert concerts tour set take demo mix remix
   edit extended full original instrumental bonus track tracks single album ep lp
   vol volume disc cd remaster remastered digital digitally mono stereo studio
-  video audio deluxe expanded anniversary edition`.split(/\s+/),
+  video audio deluxe expanded anniversary edition medley jam duet stream
+  bootleg`.split(/\s+/),
 );
 const LIVE_PHRASE =
   /\b(ao vivo|en vivo|en directo|recorded live|live (lounge|sessions?|versions?|recordings?|performances?|concerts?|broadcasts?|albums?))\b/;
