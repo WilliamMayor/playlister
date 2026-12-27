@@ -7,7 +7,10 @@ const STORE = 'GB';
 /** The most Apple returns. It ignores `offset`, so there is no next page. */
 export const MAX_RESULTS = 200;
 
-/** The parts we use. Apple leaves out what it doesn't know. */
+/**
+ * The parts we use. Apple leaves out what it doesn't know. It also sends album
+ * art, which its terms don't let us show: see AGENTS.md.
+ */
 export interface ItunesItem {
   wrapperType?: string;
   kind?: string;
@@ -22,7 +25,6 @@ export interface ItunesItem {
   trackCount?: number;
   trackTimeMillis?: number;
   releaseDate?: string;
-  artworkUrl100?: string;
 }
 
 /**
@@ -105,7 +107,6 @@ export function toAlbums(items: ItunesItem[]): Album[] {
         id: String(collectionId),
         title: collectionName,
         artist: artistName ?? '',
-        ...artwork(item),
         ...(releaseYear && { releaseYear }),
         ...(item.trackCount && { trackCount: item.trackCount }),
       },
@@ -127,14 +128,7 @@ export function toSongs(items: ItunesItem[]): Song[] {
         ...(item.discNumber && { discNumber: item.discNumber }),
         ...(item.trackNumber && { trackNumber: item.trackNumber }),
         ...(item.trackTimeMillis && { durationMs: item.trackTimeMillis }),
-        ...artwork(item),
       },
     ];
   });
-}
-
-/** Apple serves other sizes at the same address. 100px looks blurry. */
-function artwork({ artworkUrl100 }: ItunesItem) {
-  if (!artworkUrl100) return {};
-  return { artworkUrl: artworkUrl100.replace('100x100bb', '300x300bb') };
 }

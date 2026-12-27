@@ -62,7 +62,6 @@ describe('demo search', () => {
       id: expect.stringMatching(/^\d+$/),
       title: expect.any(String),
       artist: 'Radiohead',
-      artworkUrl: expect.stringMatching(/^https:.*\/300x300bb\.jpg$/),
       releaseYear: expect.any(Number),
       trackCount: expect.any(Number),
     });
@@ -74,6 +73,18 @@ describe('demo search', () => {
       trackNumber: expect.any(Number),
       durationMs: expect.any(Number),
     });
+  });
+
+  // Apple's terms allow it only beside a store badge, which we don't use.
+  it("leaves out Apple's album art, though Apple sends it", async () => {
+    expect(searchAlbums.results[0]).toHaveProperty('artworkUrl100');
+    expect(searchSongs.results[0]).toHaveProperty('artworkUrl100');
+    replyToSearches();
+    const found = await settle(createDemoMusicService().search('radiohead'));
+
+    for (const item of [...found.albums, ...found.songs]) {
+      expect(item).not.toHaveProperty('artworkUrl');
+    }
   });
 
   it('asks the UK store, without the media setting that breaks iPhones', async () => {
@@ -128,6 +139,16 @@ describe('demo search', () => {
 
     expect(await settle(service.search(' Radiohead '))).toEqual(first);
     expect(fetchMock).toHaveBeenCalledTimes(calls);
+  });
+
+  it('is not affected by a caller changing the results', async () => {
+    replyToSearches();
+    const service = createDemoMusicService();
+    const first = await settle(service.search('radiohead'));
+    const original = structuredClone(first);
+    first.songs.length = 0;
+
+    expect(await settle(service.search('radiohead'))).toEqual(original);
   });
 });
 

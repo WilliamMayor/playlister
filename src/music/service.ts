@@ -32,7 +32,8 @@ export interface ListOptions extends RequestOptions {
  * resolves with empty lists.
  *
  * Lists are always complete. Services follow pagination themselves, except in
- * `search`, which returns only the best matches.
+ * `search`, which returns only the best matches. The demo is the exception: it
+ * stops at 200, the most Apple's public search gives.
  */
 export interface MusicService {
   readonly mode: MusicMode;
