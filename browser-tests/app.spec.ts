@@ -13,9 +13,13 @@ test('the built app opens from a sub-path', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/playlister\/$/);
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Playlister' }),
+    page.getByRole('heading', { level: 1, name: 'Find music' }),
+  ).toBeAttached();
+  await expect(
+    page.getByText('website for Apple Music subscribers'),
   ).toBeVisible();
-  await expect(page.getByText('For Apple Music subscribers')).toBeVisible();
-  await expect(page.getByText('Demo mode')).toBeVisible();
+  await expect(
+    page.getByText('Nothing is saved to Apple Music.'),
+  ).toBeVisible();
   expect(problems).toEqual([]);
 });
