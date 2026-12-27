@@ -1,0 +1,131 @@
+import { Check, Plus } from 'lucide-react';
+import { useCallback, useEffect } from 'react';
+import type { Album, Song } from '../music/types.ts';
+import { albumStatus, withAlbum } from '../picks/picks.ts';
+import { hashFor } from '../router.ts';
+import { useStore, useStores } from '../stores.ts';
+import { BackToSearch } from '../ui/BackToSearch.tsx';
+import { AlbumCover } from '../ui/covers.tsx';
+import { FailureNote } from '../ui/FailureNote.tsx';
+import { belongsAtTop } from '../ui/failureWords.ts';
+import { RowSkeletons } from '../ui/Skeletons.tsx';
+import { SongRow } from '../ui/SongRow.tsx';
+import { useLoad } from '../ui/useLoad.ts';
+import { count } from '../ui/words.ts';
+
+export function AlbumScreen({ album }: { album: Album }) {
+  const { service, picks, loaded, announce } = useStores();
+  const load = useCallback(
+    async (signal: AbortSignal): Promise<readonly Song[]> => {
+      const songs = await service.getAlbumSongs(album.id, { signal });
+      if (songs.length > 0) picks.learnAlbum(album, songs);
+      return withAlbum(album, songs);
+    },
+    [service, picks, album],
+  );
+  const {
+    data: songs,
+    failure,
+    retry,
+  } = useLoad(load, loaded.albumSongs, album.id);
+
+  const isLoading = !songs && !failure;
+  const status = isLoading
+    ? 'Loading songs…'
+    : songs?.length === 0
+      ? 'This album has no songs Playlister can use.'
+      : songs &&
+        [album.releaseYear, count(songs.length, 'song')]
+          .filter(Boolean)
+          .join(' · ');
+  useEffect(() => {
+    if (status) announce(status);
+  }, [announce, status]);
+
+  const note = failure && <FailureNote failure={failure} onRetry={retry} />;
+  const isAtTop = failure && belongsAtTop(failure);
+  return (
+    <>
+      {isAtTop && note}
+      <BackToSearch label="Search" />
+      <div className="head">
+        <AlbumCover album={album} size="lg" />
+        <div className="stack stack--2">
+          <h1 tabIndex={-1}>{album.title}</h1>
+          <ArtistName name={album.artist} />
+          {status && <p className="muted">{status}</p>}
+          {songs && songs.length > 0 && (
+            <div className="btns">
+              <WholeAlbumButton album={album} songs={songs} />
+            </div>
+          )}
+        </div>
+      </div>
+      {!isAtTop && note}
+      {isLoading && <RowSkeletons />}
+      {songs && <Discs songs={songs} />}
+    </>
+  );
+}
+
+/** An album doesn't come with its artist's ID, so this searches instead. */
+function ArtistName({ name }: { name: string }) {
+  if (!name || name === 'Various Artists') return <p>{name}</p>;
+  return (
+    <p>
+      <a href={hashFor({ screen: 'search', term: name })}>
+        {name}
+        <span className="vh">, search for this artist</span>
+      </a>
+    </p>
+  );
+}
+
+interface WholeAlbumButtonProps {
+  album: Album;
+  songs: readonly Song[];
+}
+
+function WholeAlbumButton({ album, songs }: WholeAlbumButtonProps) {
+  const { picks } = useStores();
+  const { state, picked } = albumStatus(useStore(picks).picks, album);
+  const total = songs.length;
+  const other = total - picked;
+  const isAll = state === 'all';
+  const Icon = isAll ? Check : Plus;
+  const label = isAll
+    ? `${total === 1 ? '1' : `All ${total}`} added. Remove`
+    : state === 'none'
+      ? `Add ${total === 1 ? '' : 'all '}${count(total, 'song')}`
+      : `Add the other ${other === 1 ? 'song' : count(other, 'song')}`;
+  return (
+    <button
+      className={`btn ${isAll ? '' : 'btn--primary'}`}
+      type="button"
+      onClick={() =>
+        isAll ? picks.removeAlbum(album) : picks.addAlbumSongs(album, songs)
+      }
+    >
+      <Icon className="icon" /> {label}
+    </button>
+  );
+}
+
+function Discs({ songs }: { songs: readonly Song[] }) {
+  const discOf = ({ discNumber = 1 }: Song) => discNumber;
+  const discs = [...new Set(songs.map(discOf))];
+  return discs.map((disc) => (
+    <section key={disc}>
+      {discs.length > 1 && <h2>Disc {disc}</h2>}
+      <ol>
+        {songs
+          .filter((song) => discOf(song) === disc)
+          .map((song) => (
+            <SongRow song={song} detail={song.artist} key={song.id}>
+              <span className="num">{song.trackNumber}</span>
+            </SongRow>
+          ))}
+      </ol>
+    </section>
+  ));
+}

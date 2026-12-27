@@ -28,7 +28,7 @@ const LOOSENESS = 0.9;
 const MIN_GAP = { top: 3, bottom: 5 };
 const MAX_TRIES = 40;
 
-interface AlbumGroup {
+export interface AlbumGroup {
   songs: Song[];
 }
 
@@ -61,7 +61,7 @@ export function shuffleSongs(
  *
  * A song with no album is a group of its own.
  */
-function groupByAlbum(songs: readonly Song[]): AlbumGroup[] {
+export function groupByAlbum(songs: readonly Song[]): AlbumGroup[] {
   const groups: AlbumGroup[] = [];
   const addGroup = (song: Song) => {
     const group: AlbumGroup = { songs: [song] };

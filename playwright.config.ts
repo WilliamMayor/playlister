@@ -5,6 +5,7 @@ const url = 'http://localhost:4173/playlister/';
 
 export default defineConfig({
   testDir: 'browser-tests',
+  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: { baseURL: url, trace: 'retain-on-failure' },
