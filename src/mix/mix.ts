@@ -4,6 +4,15 @@ import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
 import { shuffleSongs } from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
+import { findCoverLabel, findLiveLabel } from './labels.ts';
+
+/** What she chose to leave out of every mix. */
+export interface LeaveOut {
+  live: boolean;
+  covers: boolean;
+}
+
+export const leaveNothingOut: LeaveOut = { live: false, covers: false };
 
 /** An order for her picks. It never changes: shuffling again makes another. */
 export interface Mix {
@@ -12,7 +21,13 @@ export interface Mix {
   /** The same songs, as the albums the shuffle kept apart. */
   albums: readonly (readonly Song[])[];
   duplicates: readonly Duplicate[];
-  /** The IDs of every pick it was made from, repeats included. */
+  /** Left out because they are labelled live, in the order picked. */
+  live: readonly Song[];
+  /** Left out because they are labelled as covers, and not in `live`. */
+  covers: readonly Song[];
+  /** The choices it was made with. */
+  leaveOut: LeaveOut;
+  /** The IDs of every pick it was made from, songs left out included. */
   from: readonly string[];
 }
 
@@ -22,16 +37,23 @@ const MAX_TRIES = 20;
 export function shuffleMix(
   picked: readonly Song[],
   random: RandomSource,
+  leaveOut: LeaveOut,
   previous?: Mix,
 ): Mix {
-  let result = shuffleSongs(picked, random);
+  // Before removing repeats. Otherwise a live copy could stand in for the studio
+  // one, then be left out itself.
+  const { wanted, live, covers } = sortSongs(picked, leaveOut);
+  let result = shuffleSongs(wanted, random);
   for (let tries = 1; tries < MAX_TRIES && isSameOrder(); tries++) {
-    result = shuffleSongs(picked, random);
+    result = shuffleSongs(wanted, random);
   }
   return {
     songs: result.songs,
     albums: result.albums.map(({ songs }) => songs),
     duplicates: result.duplicates,
+    live,
+    covers,
+    leaveOut,
     from: picked.map(({ id }) => id),
   };
 
@@ -41,6 +63,42 @@ export function shuffleMix(
       previous.songs.every(({ id }, index) => id === result.songs[index]?.id)
     );
   }
+}
+
+function sortSongs(picked: readonly Song[], leaveOut: LeaveOut) {
+  const wanted: Song[] = [];
+  const live: Song[] = [];
+  const covers: Song[] = [];
+  for (const song of picked) {
+    if (leaveOut.live && findLiveLabel(song)) live.push(song);
+    else if (leaveOut.covers && findCoverLabel(song)) covers.push(song);
+    else wanted.push(song);
+  }
+  return { wanted, live, covers };
+}
+
+/** Like `shuffleMix`, but keeps the order if the same songs would be in it. */
+export function updateMix(
+  picked: readonly Song[],
+  random: RandomSource,
+  leaveOut: LeaveOut,
+  previous: Mix,
+): Mix {
+  const mix = shuffleMix(picked, random, leaveOut, previous);
+  const before = new Set(previous.songs.map(({ id }) => id));
+  const isSame =
+    mix.songs.length === before.size &&
+    mix.songs.every(({ id }) => before.has(id));
+  const { songs, albums } = previous;
+  return isSame ? { ...mix, songs, albums } : mix;
+}
+
+/**
+ * Whether her choices left too few songs to mix. One song she picked by itself,
+ * or several copies of it, doesn't count.
+ */
+export function hasTooFew({ songs, live, covers }: Mix): boolean {
+  return songs.length < 2 && live.length + covers.length > 0;
 }
 
 /** The hue of each song that has one, by ID. */

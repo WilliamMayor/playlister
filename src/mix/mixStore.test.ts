@@ -616,3 +616,142 @@ test('the message after starting over lasts for one screen only', () => {
   app.picks.leaveScreen();
   expect(app.picks.get().notice).toBeUndefined();
 });
+
+describe('leaving out live recordings and covers', () => {
+  const concert = makeSong({ id: 'live', title: 'Encore (Live)' });
+  const cover = makeSong({ id: 'cover', title: 'Encore (Cover Version)' });
+  beforeEach(() => {
+    app.picks.addSong(concert);
+    app.picks.addSong(cover);
+    app.mix.open();
+  });
+
+  test('both start off, and each takes out its own songs', async () => {
+    expect(app.mix.get().leaveOut).toEqual({ live: false, covers: false });
+    expect(app.order()).toHaveLength(10);
+    app.mix.setLeaveOut('live', true);
+    expect(app.order()).not.toContain('live');
+    expect(app.order()).toContain('cover');
+    app.mix.setLeaveOut('covers', true);
+    await app.save();
+    const saved = app.saves[0]?.playlist.songs.map(({ id }) => id);
+    expect(saved?.sort()).toEqual(harbourSongs.map(({ id }) => id));
+  });
+
+  test('turning it off brings them back, and her picks never change', () => {
+    const { picks } = app.picks.get();
+    app.mix.setLeaveOut('live', true);
+    expect(app.picks.get().picks).toBe(picks);
+    app.mix.setLeaveOut('live', false);
+    expect(app.order()).toContain('live');
+    expect(app.order()).toHaveLength(10);
+  });
+
+  test('keeps the order when it would have the same songs', () => {
+    app.picks.removeSong(concert);
+    app.mix.shuffle();
+    const order = app.order();
+    app.mix.setLeaveOut('live', true);
+    expect(app.order()).toEqual(order);
+    app.mix.setLeaveOut('live', false);
+    expect(app.order()).toEqual(order);
+  });
+
+  test('keeps a name she typed, and picks up music that has arrived', async () => {
+    app.mix.setName('For the car');
+    app.picks.addAlbum(night);
+    await app.sendAlbum(nightSongs);
+    expect(app.messages()).toEqual(['n arrived']);
+    app.mix.setLeaveOut('live', true);
+    expect(app.mix.get().name).toBe('For the car');
+    expect(app.order()).toHaveLength(12);
+    expect(app.messages()).toEqual([]);
+  });
+
+  test('is remembered after a reload, starting over and signing out', () => {
+    app.mix.setLeaveOut('live', true);
+    const order = app.order();
+    const next = open('apple', app.items);
+    next.mix.open();
+    expect(next.order()).toEqual(order);
+    next.mix.startOver();
+    next.mix.stop();
+    const { leaveOut } = open('apple', app.items).mix.get();
+    expect(leaveOut).toEqual({ live: true, covers: false });
+  });
+
+  test('is separate for the demo', () => {
+    app.mix.setLeaveOut('live', true);
+    expect(open('demo', app.items).mix.get().leaveOut.live).toBe(false);
+  });
+
+  test('damaged choices leave nothing out', () => {
+    app.items.set('playlister:leave-out:apple', '{"live":"yes"}');
+    const { leaveOut } = open('apple', app.items).mix.get();
+    expect(leaveOut).toEqual({ live: false, covers: false });
+  });
+
+  test('a mix stored before there were choices is kept', () => {
+    const key = 'playlister:mix:apple';
+    const stored = JSON.parse(app.items.get(key) ?? '');
+    for (const name of ['live', 'covers', 'leaveOut']) delete stored.mix[name];
+    app.items.set(key, JSON.stringify(stored));
+    const next = open('apple', app.items);
+    next.mix.open();
+    expect(next.order()).toEqual(app.order());
+  });
+
+  test('an earlier mix made with other choices is not kept', () => {
+    const earlier = app.items.get('playlister:mix:apple') ?? '';
+    app.mix.setLeaveOut('live', true);
+    app.items.set('playlister:mix:apple', earlier);
+    const next = open('apple', app.items);
+    next.mix.open();
+    expect(next.order()).not.toContain('live');
+  });
+
+  test('does nothing while saving', () => {
+    app.mix.save();
+    app.mix.setLeaveOut('live', true);
+    expect(app.mix.get().leaveOut.live).toBe(false);
+    expect(app.order()).toHaveLength(10);
+  });
+
+  describe('with too few songs left', () => {
+    beforeEach(() => {
+      app.picks.clear();
+      app.picks.addSong(concert);
+      app.mix.shuffle();
+      app.mix.setName('For the car');
+      app.mix.setLeaveOut('live', true);
+    });
+
+    test('there is nothing to save, and a reload keeps it that way', () => {
+      expect(app.order()).toEqual([]);
+      app.mix.save();
+      expect(app.saves).toHaveLength(0);
+      const next = open('apple', app.items);
+      expect(next.order()).toEqual([]);
+      next.mix.setLeaveOut('live', false);
+      expect(next.order()).toEqual(['live']);
+      expect(next.mix.get().name).toBe('For the car');
+    });
+
+    test('music that arrives goes straight in', async () => {
+      app.picks.addAlbum(night);
+      expect(app.messages()).toEqual(['n loading']);
+      await app.sendAlbum(nightSongs);
+      expect(app.order()).toHaveLength(3);
+      expect(app.messages()).toEqual([]);
+      expect(app.announced.at(-1)).toBe('Shuffled again, 3 songs.');
+    });
+
+    test('music that arrived on another screen is in it on return', async () => {
+      app.picks.addAlbum(night);
+      app.mix.close();
+      await app.sendAlbum(nightSongs);
+      app.mix.open();
+      expect(app.order()).toHaveLength(3);
+    });
+  });
+});
