@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the browser tests against dist/ in Playwright's own container image, so
+# Runs the browser tests against dist/ and dist-mock-apple/ in Playwright's own container image, so
 # no browser is needed on this machine. Arguments are passed to Playwright.
 #
 # The container has no network. Tests can't reach Apple by accident, and
@@ -7,8 +7,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-if [ ! -f dist/index.html ]; then
-  echo "No build found. Run 'npm run build' first." >&2
+if [ ! -f dist/index.html ] || [ ! -f dist-mock-apple/index.html ]; then
+  echo "No test builds found. Run 'npm run build:tests' first." >&2
   exit 1
 fi
 

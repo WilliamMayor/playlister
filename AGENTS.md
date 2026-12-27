@@ -8,13 +8,13 @@ Run `npm ci` first: each git worktree needs its own `node_modules`. If `npm` isn
 
 | Command | Does |
 |---|---|
-| `npm run check` | Every check. Must pass before review and before merging. Ignores any Apple token and leaves a demo build in `dist/` |
+| `npm run check` | Every check. Must pass before review and before merging. Ignores any Apple token and leaves a build with no token in `dist/` |
 | `npm run dev` | Dev server |
 | `npm run lint:fix` | Fixes formatting, import order and simple lint problems |
 | `npm test -- src/music` | Unit tests under one path |
-| `npm run build && npm run test:browser -- -g "name"` | Browser tests matching a name |
+| `npm run build:tests && npm run test:browser -- -g "name"` | Browser tests matching a name |
 
-Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
+Browser tests run against two builds: `dist/`, which has no Apple token, and `dist-mock-apple/`, which has a made-up one and runs only the `*.apple.spec.ts` tests. So rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once, but do only one run at a time in each worktree. A failed test leaves a trace in `test-results/`.
 
 `@playwright/test` is pinned to an exact version because it must match the container image. Upgrading it means pulling the new image (about 3 GB).
 
@@ -22,9 +22,10 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 
 | Path | Holds |
 |---|---|
-| `src/main.tsx` | Start-up: picks the service and renders the app |
+| `src/main.tsx` | Start-up |
+| `src/visit.ts` | Whether she sees Welcome, the demo or the real thing, and moving between them. Read it with `useVisit()` |
 | `src/App.tsx` | App shell: header, footer, and which screen the address shows |
-| `src/stores.ts` | Creates what the screens share. Read it with `useStores()` and `useStore(store)` |
+| `src/stores.ts` | Creates what the screens share, afresh for each service and after signing out. Read it with `useStores()` and `useStore(store)` |
 | `src/store.ts` | A tiny value holder that React can follow. No state library |
 | `src/router.ts` | Screens live after the `#`: `parseHash`, `hashFor`, and scroll positions for Back |
 | `src/screens/` | One file per screen. `Placeholders.tsx` holds those still to come (#dht, #y6h) |
@@ -40,7 +41,7 @@ Browser tests run against `dist/`, so rebuild after a change or you will test th
 | `src/music/apple/` | Apple Music service. Never tried against Apple: see the comment on #9jy |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Pass `Math.random`, or `createRandom(seed)` in tests |
-| `browser-tests/` | Playwright tests. `mockItunes.ts` stands in for Apple |
+| `browser-tests/` | Playwright tests. `mockItunes.ts` and `mockApple.ts` stand in for Apple. `startInDemo.ts` skips Welcome |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |
@@ -53,6 +54,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 
 - **Screens use `MusicService` only**, never a particular service.
 - **Failures:** service methods reject with `MusicServiceError`; switch on `error.failure.kind`. Finding nothing is not a failure, and resolves with empty lists. An aborted request rejects with the signal's reason, which screens should ignore.
+- **Signing in:** use `SignInButton`, or call `signIn()` first thing in the click handler. After any wait, the browser may block Apple's window.
 - **Speaking to screen readers:** call `announce(text)` from `useStores()`. `Toast` and problem `Note`s announce themselves.
 - **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
 - **Changing `types.ts`, `service.ts` or `errors.ts`** affects other tasks. Comment on each task that depends on them, and update the fake.
