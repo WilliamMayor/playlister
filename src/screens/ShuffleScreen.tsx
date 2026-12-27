@@ -43,7 +43,7 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
       <a className="back" href={hashFor({ screen: 'picks' })}>
         <ChevronLeft className="icon" /> Your picks
       </a>
-      <div className={isTooFew ? 'text' : 'stack split split--shuffle'}>
+      <div className={`stack ${isTooFew ? 'text' : 'split split--shuffle'}`}>
         <div className="stack">
           <h1 tabIndex={-1}>
             {isTooFew ? 'Not enough songs for a mix' : 'Here’s your mix'}
@@ -87,36 +87,36 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
             </div>
           )}
           <LeaveOutChoices mix={mix} />
-          <LeftOutList mix={mix} />
-          {!isTooFew && (
-            <section className="tray" aria-label="Save">
-              <div className="tray__in">
-                <div className="btns">
-                  {!isSaving && (
-                    <button
-                      className="btn"
-                      type="button"
-                      onClick={() => {
-                        store.shuffle();
-                        announce('Shuffled again');
-                      }}
-                    >
-                      Shuffle again
-                    </button>
-                  )}
-                  <button
-                    className="btn btn--primary"
-                    type="button"
-                    aria-disabled={isSaving}
-                    onClick={save}
-                  >
-                    {isSaving ? 'Saving…' : 'Save playlist'}
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
         </div>
+        <LeftOutList mix={mix} />
+        {!isTooFew && (
+          <section className="tray" aria-label="Save">
+            <div className="tray__in">
+              <div className="btns">
+                {!isSaving && (
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => {
+                      store.shuffle();
+                      announce('Shuffled again');
+                    }}
+                  >
+                    Shuffle again
+                  </button>
+                )}
+                <button
+                  className="btn btn--primary"
+                  type="button"
+                  aria-disabled={isSaving}
+                  onClick={save}
+                >
+                  {isSaving ? 'Saving…' : 'Save playlist'}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
         {!isTooFew && <SongOrder mix={mix} />}
       </div>
     </>
