@@ -91,3 +91,15 @@ export function notAddedReason(
       return 'Something went wrong.';
   }
 }
+
+/** Why a playlist wasn't added, unless a message at the top explains it. */
+export function playlistNotAddedReason(failure: MusicFailure): string {
+  switch (failure.kind) {
+    case 'offline':
+      return 'You seem to be offline. Your picks haven’t changed. Try again when you’re back online.';
+    case 'rate-limited':
+      return `Apple is asking us to slow down. Your picks haven’t changed. Wait ${howLong(failure)}, then try again.`;
+    default:
+      return 'Something went wrong. Your picks haven’t changed. Try again in a moment.';
+  }
+}

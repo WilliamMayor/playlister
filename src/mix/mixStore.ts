@@ -40,10 +40,11 @@ export interface LastSave {
   simulated: boolean;
 }
 
-/** An album that was still loading when she shuffled. */
-export interface MissingAlbum {
+/** An album or playlist that was still loading when she shuffled. */
+export interface MissingMusic {
   id: string;
   title: string;
+  isPlaylist: boolean;
   /** `none` if there is nothing to say, such as when it failed or was undone. */
   state: 'loading' | 'arrived' | 'none';
 }
@@ -53,7 +54,7 @@ export interface MixState {
   /** What is in the name box. */
   name: string;
   isNameTyped: boolean;
-  missing: readonly MissingAlbum[];
+  missing: readonly MissingMusic[];
   isSaving: boolean;
   /** How many saves have started, to tell two identical failures apart. */
   saveCount: number;
@@ -143,50 +144,75 @@ export function createMixStore(
       mix: state.mix,
       name: state.name,
       isNameTyped: state.isNameTyped,
-      missing: missing.map(({ id, title }) => ({ id, title })),
+      missing: missing.map(({ id, title, isPlaylist }) => ({
+        id,
+        title,
+        isPlaylist,
+      })),
       lastSave: state.lastSave,
       failure: failure && isKept(failure) ? failure : undefined,
     });
+  }
+
+  function findLoading(): MissingMusic[] {
+    const { adding, playlistAdd } = picks.get();
+    const loading = [...adding.values()].map(
+      ({ id, title }): MissingMusic => ({
+        id,
+        title,
+        isPlaylist: false,
+        state: 'loading',
+      }),
+    );
+    if (playlistAdd?.state === 'adding') {
+      const { id, name: title } = playlistAdd.playlist;
+      loading.push({ id, title, isPlaylist: true, state: 'loading' });
+    }
+    return loading;
+  }
+
+  /** Its songs among her picks. For an album, none until she has them all. */
+  function findSongIds({ id, title, isPlaylist }: MissingMusic) {
+    const { picks: picked } = picks.get();
+    if (isPlaylist) {
+      return picked.items
+        .filter(({ playlist }) => playlist?.id === id)
+        .map(({ song }) => song.id);
+    }
+    const { state } = albumStatus(picked, { id, title, artist: '' });
+    return (state === 'all' && picked.albums.get(id)?.songIds) || [];
   }
 
   /** Works out what the mix lacks. Her picks can change on any screen. */
   function checkMissing() {
     const { mix, missing, isSaving } = store.get();
     if (!mix || isSaving) return;
-    const { picks: picked, adding } = picks.get();
-    const albums = new Map(missing.map(({ id, title }) => [id, title]));
-    // One added later counts as a change to her picks, unless she can see the
+    const loading = findLoading();
+    const isSame = (a: MissingMusic) => (b: MissingMusic) =>
+      a.id === b.id && a.isPlaylist === b.isPlaylist;
+    // Music added later counts as a change to her picks, unless she can see the
     // mix, which must then stay as it is.
-    if (isOpen)
-      for (const { id, title } of adding.values()) albums.set(id, title);
+    const added = isOpen
+      ? loading.filter((music) => !missing.some(isSame(music)))
+      : [];
 
     const from = new Set(mix.from);
-    const next = [...albums].map(([id, title]): MissingAlbum => {
-      if (adding.has(id)) return { id, title, state: 'loading' };
-      const songIds = picked.albums.get(id)?.songIds ?? [];
-      const isAllPicked =
-        albumStatus(picked, { id, title, artist: '' }).state === 'all';
-      const isInMix = songIds.every((songId) => from.has(songId));
-      const state = isAllPicked && !isInMix ? 'arrived' : 'none';
-      return { id, title, state };
+    const next = [...missing, ...added].map((music): MissingMusic => {
+      if (loading.some(isSame(music))) return { ...music, state: 'loading' };
+      const hasArrived = findSongIds(music).some((id) => !from.has(id));
+      return { ...music, state: hasArrived ? 'arrived' : 'none' };
     });
-    const isSame =
-      next.length === missing.length &&
-      next.every(({ state }, index) => state === missing[index]?.state);
-    if (!isSame) update({ missing: next });
+    const hasChanged =
+      added.length > 0 ||
+      next.some(({ state }, index) => state !== missing[index]?.state);
+    if (hasChanged) update({ missing: next });
   }
 
   /** Whether her picks are what the mix was made from. */
   function isCurrent({ from }: Mix): boolean {
-    const { picks: picked } = picks.get();
-    const ids = pickedIds(picked);
-    const expected = new Set(from);
-    for (const { id, state } of store.get().missing) {
-      if (state !== 'arrived') continue;
-      for (const songId of picked.albums.get(id)?.songIds ?? []) {
-        expected.add(songId);
-      }
-    }
+    const ids = pickedIds(picks.get().picks);
+    const late = store.get().missing.filter(({ state }) => state === 'arrived');
+    const expected = new Set([...from, ...late.flatMap(findSongIds)]);
     return (
       expected.size === ids.size && [...expected].every((id) => ids.has(id))
     );
@@ -195,7 +221,7 @@ export function createMixStore(
   function shuffle() {
     const { mix, name, isNameTyped, failure, usedNames, isSaving, hasNews } =
       store.get();
-    const { picks: picked, adding } = picks.get();
+    const { picks: picked } = picks.get();
     if (isSaving || picked.items.length === 0) return;
     const songs = picked.items.map(({ song }) => song);
     const keepsName = isNameTyped && name.trim() !== '';
@@ -203,11 +229,7 @@ export function createMixStore(
       mix: shuffleMix(songs, random, mix),
       name: keepsName ? name : suggestName(picked.items, usedNames, today()),
       isNameTyped: keepsName,
-      missing: [...adding.values()].map(({ id, title }) => ({
-        id,
-        title,
-        state: 'loading',
-      })),
+      missing: findLoading(),
       failure: failure && isKept(failure) ? failure : undefined,
       hasNews: hasNews && !failure,
     });

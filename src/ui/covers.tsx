@@ -1,5 +1,6 @@
-import type { Album, Song } from '../music/types.ts';
+import type { Album, Playlist, Song } from '../music/types.ts';
 import { hueFromId } from '../picks/colours.ts';
+import { playlistKey } from '../picks/picks.ts';
 import { usePickColours } from '../picks/usePickColours.ts';
 import { Cover } from './Cover.tsx';
 
@@ -31,5 +32,13 @@ export function SongCover({ song }: { song: Song }) {
     (albumKey ? hueFromId(albumKey) : undefined);
   return (
     <Cover id={albumKey ?? song.id} hue={hue} artworkUrl={song.artworkUrl} />
+  );
+}
+
+/** Drawn the same here as for the playlist's row in her picks. */
+export function PlaylistCover({ playlist }: { playlist: Playlist }) {
+  const key = playlistKey(playlist);
+  return (
+    <Cover id={key} hue={hueFromId(key)} artworkUrl={playlist.artworkUrl} />
   );
 }

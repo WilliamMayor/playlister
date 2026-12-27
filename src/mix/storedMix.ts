@@ -3,9 +3,11 @@ import type { Song } from '../music/types.ts';
 import { isRecord, isSong, isString } from '../picks/storedPicks.ts';
 import type { Duplicate } from '../shuffle/duplicates.ts';
 import type { Mix } from './mix.ts';
-import type { KeptFailure, LastSave } from './mixStore.ts';
+import type { KeptFailure, LastSave, MissingMusic } from './mixStore.ts';
 
 export type MixStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+type StoredMissing = Omit<MissingMusic, 'state'>;
 
 /** What a reload keeps. */
 export interface StoredMix {
@@ -13,8 +15,8 @@ export interface StoredMix {
   mix?: Mix | undefined;
   name: string;
   isNameTyped: boolean;
-  /** Albums that were loading when she shuffled. */
-  missing: readonly { id: string; title: string }[];
+  /** Albums and playlists that were loading when she shuffled. */
+  missing: readonly StoredMissing[];
   lastSave?: LastSave | undefined;
   failure?: KeptFailure | undefined;
 }
@@ -146,8 +148,13 @@ function isListOf<T>(
   return Array.isArray(value) && value.every(isItem);
 }
 
-function isMissing(value: unknown): value is { id: string; title: string } {
-  return isRecord(value) && isString(value.id) && isString(value.title);
+function isMissing(value: unknown): value is StoredMissing {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    typeof value.isPlaylist === 'boolean'
+  );
 }
 
 function isDuplicate(value: unknown): value is Duplicate {

@@ -5,6 +5,7 @@ import type { MusicMode } from '../music/service.ts';
 import type {
   Album,
   NewPlaylist,
+  PlaylistSongs,
   SavedPlaylist,
   Song,
 } from '../music/types.ts';
@@ -41,9 +42,14 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
     fail(failure: MusicFailure): void;
   }[] = [];
   let sendAlbum: (songs: Song[]) => void = () => {};
+  let sendPlaylist: (songs: Song[]) => void = () => {};
   let failAlbum: (error: unknown) => void = () => {};
   const service = {
     ...createFakeMusicService({ mode }),
+    getPlaylistSongs: () =>
+      new Promise<PlaylistSongs>((resolve) => {
+        sendPlaylist = (songs) => resolve({ songs, unavailable: [] });
+      }),
     getAlbumSongs: () =>
       new Promise<Song[]>((resolve, reject) => {
         sendAlbum = resolve;
@@ -82,6 +88,10 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
         .map(({ id, state }) => `${id} ${state}`),
     async sendAlbum(songs: Song[]) {
       sendAlbum(songs);
+      await settle();
+    },
+    async sendPlaylist(songs: Song[]) {
+      sendPlaylist(songs);
       await settle();
     },
     async failAlbum() {
@@ -488,6 +498,27 @@ describe('an album still loading when she shuffles', () => {
     await app.save({ kind: 'offline' });
     expect(app.messages()).toEqual(['n arrived']);
   });
+});
+
+test('a playlist still loading when she shuffles is treated the same', async () => {
+  app.picks.addPlaylist({ id: 'r', name: 'Road trip' });
+  app.mix.shuffle();
+  app.mix.open();
+  expect(app.mix.get().missing).toMatchObject([
+    { title: 'Road trip', isPlaylist: true, state: 'loading' },
+  ]);
+  const order = app.order();
+  app.mix.close();
+  // One of its songs was in the mix already.
+  await app.sendPlaylist([...nightSongs, harbourSongs[0] as Song]);
+  expect(app.messages()).toEqual(['r arrived']);
+  const next = open('apple', app.items);
+  next.mix.open();
+  expect(next.order()).toEqual(order);
+  expect(next.messages()).toEqual(['r arrived']);
+  next.mix.shuffle();
+  expect(next.order()).toHaveLength(11);
+  expect(next.messages()).toEqual([]);
 });
 
 test('an album added after the mix was made is a change to her picks', async () => {

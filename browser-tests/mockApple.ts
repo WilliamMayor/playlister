@@ -1,10 +1,18 @@
 import type { Page, Route } from '@playwright/test';
 
+/** JSON to reply with, or an HTTP status for Apple refusing. */
+type Reply = object | number;
+
 /** Statuses to answer requests with. Anything else is answered normally. */
 export interface MockApple {
   /** For each personal request, such as reading her playlists. */
   personalStatus: number;
   catalogStatus: number;
+  /**
+   * Answers a request about her library, which is otherwise empty. `path`
+   * includes the query.
+   */
+  respond?: (path: string) => Reply | Promise<Reply>;
   /** What she does in Apple's sign-in window, unless the browser blocks it. */
   signInWindow: 'accept' | 'close' | 'blocked';
   signOutWorks: boolean;
@@ -62,21 +70,32 @@ export async function mockApple(page: Page): Promise<MockApple> {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'onLine', { get: () => true }),
   );
-  await page.exposeFunction('readMockApple', () => mock);
+  // Not all of `mock`, because a function can't be passed to the page.
+  await page.exposeFunction('readMockApple', () => ({
+    signInWindow: mock.signInWindow,
+    signOutWorks: mock.signOutWorks,
+  }));
   await page.route('https://js-cdn.music.apple.com/**', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
       body: `(${mockMusicKit})()`,
     }),
   );
-  await page.route('https://api.music.apple.com/**', (route) => {
+  await page.route('https://api.music.apple.com/**', async (route) => {
     const url = new URL(route.request().url());
     if (route.request().method() === 'POST') return create(route, mock);
-    const status = url.pathname.startsWith('/v1/me/')
-      ? mock.personalStatus
-      : mock.catalogStatus;
+    const isPersonal = url.pathname.startsWith('/v1/me/');
+    let status = isPersonal ? mock.personalStatus : mock.catalogStatus;
+    let json = usualReply(url);
+    if (isPersonal && status === 200 && mock.respond) {
+      const reply = await mock.respond(url.pathname + url.search);
+      if (typeof reply === 'number') status = reply;
+      else json = reply;
+    }
     const headers = { 'access-control-allow-origin': '*' };
-    return route.fulfill({ status, headers, json: usualReply(url) });
+    await route.fulfill({ status, headers, json }).catch(() => {
+      // The request may have been aborted meanwhile.
+    });
   });
   return mock;
 }
@@ -96,6 +115,13 @@ function create(route: Route, mock: MockApple) {
   });
 }
 
+/** Skips signing in, as for someone who did so on an earlier visit. */
+export async function startSignedIn(page: Page) {
+  await page.addInitScript(() =>
+    localStorage.setItem('mock-musickit-user', 'signed in'),
+  );
+}
+
 /** Runs in the page. Behaves as src/music/apple/fakeMusicKit.ts explains. */
 function mockMusicKit() {
   const KEY = 'mock-musickit-user';
@@ -106,7 +132,11 @@ function mockMusicKit() {
   };
   const readMock = () =>
     (
-      window as unknown as { readMockApple: () => Promise<MockApple> }
+      window as unknown as {
+        readMockApple: () => Promise<
+          Pick<MockApple, 'signInWindow' | 'signOutWorks'>
+        >;
+      }
     ).readMockApple();
   const instance = {
     get isAuthorized() {

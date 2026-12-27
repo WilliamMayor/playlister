@@ -8,7 +8,7 @@ import {
   type Mix,
   mixHues,
 } from '../mix/mix.ts';
-import type { MissingAlbum } from '../mix/mixStore.ts';
+import type { MissingMusic } from '../mix/mixStore.ts';
 import { saveFailureWords } from '../mix/saveFailureWords.ts';
 import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
@@ -36,7 +36,7 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
 
   return (
     <>
-      <MissingAlbums albums={missing} />
+      <Missing music={missing} />
       <a className="back" href={hashFor({ screen: 'picks' })}>
         <ChevronLeft className="icon" /> Your picks
       </a>
@@ -220,10 +220,10 @@ function SaveProblem() {
   );
 }
 
-/** Albums that were still loading when she shuffled. */
-function MissingAlbums({ albums }: { albums: readonly MissingAlbum[] }) {
-  const loading = albums.filter(({ state }) => state === 'loading');
-  const arrived = albums.filter(({ state }) => state === 'arrived');
+/** Albums and playlists that were still loading when she shuffled. */
+function Missing({ music }: { music: readonly MissingMusic[] }) {
+  const loading = music.filter(({ state }) => state === 'loading');
+  const arrived = music.filter(({ state }) => state === 'arrived');
   const all = [...loading, ...arrived];
   const [first] = all;
   if (!first) return null;
@@ -236,8 +236,11 @@ function MissingAlbums({ albums }: { albums: readonly MissingAlbum[] }) {
       </Note>
     );
   }
+  const noun = all.some(({ isPlaylist }) => isPlaylist)
+    ? 'additions'
+    : 'albums';
   return (
-    <Note title={`${all.length} albums aren’t in this mix`} isInformation>
+    <Note title={`${all.length} ${noun} aren’t in this mix`} isInformation>
       {[
         loading.length > 0 && `${names(loading)} still loading.`,
         arrived.length > 0 &&
@@ -249,9 +252,9 @@ function MissingAlbums({ albums }: { albums: readonly MissingAlbum[] }) {
   );
 }
 
-function names(albums: readonly MissingAlbum[]): string {
+function names(music: readonly MissingMusic[]): string {
   const list = new Intl.ListFormat('en-GB').format(
-    albums.map(({ title }) => `“${title}”`),
+    music.map(({ title }) => `“${title}”`),
   );
-  return `${list} ${albums.length === 1 ? 'is' : 'are'}`;
+  return `${list} ${music.length === 1 ? 'is' : 'are'}`;
 }

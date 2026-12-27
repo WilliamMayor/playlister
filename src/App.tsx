@@ -13,7 +13,7 @@ import { hashFor, type Route } from './router.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { ArtistScreen } from './screens/ArtistScreen.tsx';
 import { PicksScreen } from './screens/PicksScreen.tsx';
-import { PlaylistsScreen } from './screens/Placeholders.tsx';
+import { PlaylistsScreen } from './screens/PlaylistsScreen.tsx';
 import { SavedScreen } from './screens/SavedScreen.tsx';
 import { SearchScreen } from './screens/SearchScreen.tsx';
 import { ShuffleScreen } from './screens/ShuffleScreen.tsx';
