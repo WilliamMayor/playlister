@@ -267,7 +267,7 @@ function Results({ found, filter, searching }: ResultsProps) {
             kind="songs"
             hasMore={songs.length < found.songs.length}
           />
-          <ul>
+          <ol>
             {songs.map((song) => (
               <SongRow
                 song={song}
@@ -279,7 +279,7 @@ function Results({ found, filter, searching }: ResultsProps) {
                 <SongCover song={song} />
               </SongRow>
             ))}
-          </ul>
+          </ol>
         </section>
       )}
     </>

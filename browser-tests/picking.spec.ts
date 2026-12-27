@@ -1,6 +1,11 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { type MockItunes, mockItunes, usualReply } from './mockItunes.ts';
+import {
+  type MockItunes,
+  manyAlbums,
+  mockItunes,
+  usualReply,
+} from './mockItunes.ts';
 
 const phone = { width: 390, height: 844 };
 let itunes: MockItunes;
@@ -21,6 +26,21 @@ const toast = (page: Page) => page.locator('.toast');
 async function search(page: Page, words = 'lanterns') {
   await box(page).fill(words);
   await box(page).press('Enter');
+}
+
+/** Returns what each live region has said since, each time it changed. */
+async function recordAnnouncements(page: Page) {
+  const log = await page.evaluateHandle(() => {
+    const said: string[] = [];
+    for (const region of document.querySelectorAll('[role=status]')) {
+      new MutationObserver(() => said.push(region.textContent ?? '')).observe(
+        region,
+        { childList: true, characterData: true, subtree: true },
+      );
+    }
+    return said;
+  });
+  return () => log.jsonValue();
 }
 
 async function openWithResults(page: Page) {
@@ -201,6 +221,44 @@ test.describe('getting about', () => {
     expect(itunes.searches).toEqual(['lanterns']);
   });
 
+  test('Back returns to the same place among an artist’s albums', async ({
+    page,
+  }) => {
+    await openWithResults(page);
+    itunes.override = (url) =>
+      url.searchParams.get('entity') === 'album' && url.pathname === '/lookup'
+        ? manyAlbums()
+        : undefined;
+    await page.getByRole('link', { name: 'June & the Lanterns' }).click();
+    const album = page.getByRole('link', { name: 'Album 10', exact: true });
+    await album.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(500);
+    await album.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Album 10',
+    );
+    await page.goBack();
+    await expect(album).toBeInViewport();
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+  });
+
+  test('Back returns to the same place on an album', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openWithResults(page);
+    await page
+      .getByRole('link', { name: 'Harbour Lights', exact: true })
+      .click();
+    await button(page, 'Add Harbour Lights 8').click();
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(100);
+    await page.getByRole('link', { name: 'Review picks' }).click();
+    await expect(page).toHaveTitle('Your picks – Playlister');
+    await page.goBack();
+    await expect(button(page, 'Remove Harbour Lights 8')).toBeInViewport();
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+  });
+
   test('typing does not fill the history', async ({ page }) => {
     await page.goto('./');
     const before = await page.evaluate(() => history.length);
@@ -374,6 +432,64 @@ test.describe('when things go wrong', () => {
 });
 
 test.describe('accessibility', () => {
+  test('the same words are announced again', async ({ page }) => {
+    await openWithResults(page);
+    const spoken = await recordAnnouncements(page);
+    const times = async (words: string) =>
+      (await spoken()).filter((text) => text === words).length;
+
+    for (const count of [1, 2]) {
+      await button(page, 'Add all 6 songs on Night Bus').click();
+      await button(page, 'Remove all 6 songs on Night Bus').click();
+      expect(await times('Adding Night Bus…')).toBe(count);
+    }
+
+    itunes.override = () => 'offline';
+    await page.getByRole('link', { name: 'Kitchen Disco' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await button(page, 'Try again').click();
+    await expect.poll(() => times('Loading songs…')).toBe(2);
+  });
+
+  test('adding two songs with one title is announced twice', async ({
+    page,
+  }) => {
+    itunes.override = (url) =>
+      url.searchParams.get('entity') === 'song' && url.pathname === '/search'
+        ? usualReply(url).map((song) => ({ ...song, trackName: 'Intro' }))
+        : undefined;
+    await openWithResults(page);
+    await button(page, 'Add Intro').first().click();
+    await expect(toast(page)).toContainText('Added “Intro”');
+    const spoken = await recordAnnouncements(page);
+    await button(page, 'Add Intro').first().click();
+    await expect
+      .poll(spoken)
+      .toEqual([expect.stringContaining('Added “Intro”')]);
+  });
+
+  test('very long names wrap at 320px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const long = 'L'.repeat(60);
+    itunes.override = (url) =>
+      usualReply(url).map((item) => ({
+        ...item,
+        artistName: long,
+        collectionName: long,
+      }));
+    await openWithResults(page);
+    await check(page);
+    await page.getByRole('link', { name: long, exact: true }).nth(1).click();
+    await expect(button(page, 'Add all 8 songs')).toBeVisible();
+    await check(page);
+
+    itunes.override = () => [];
+    await page.getByRole('link', { name: 'search for this artist' }).click();
+    await search(page, `lantrens${long}`);
+    await expect(page.getByRole('heading', { name: 'Nothing' })).toBeVisible();
+    await check(page);
+  });
+
   const sizes = {
     'a small phone': { width: 320, height: 568 },
     // A 1280px window at 200% zoom.

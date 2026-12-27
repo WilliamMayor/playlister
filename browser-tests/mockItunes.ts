@@ -26,7 +26,7 @@ const albumItem = ({ id, title, artist, songs }: (typeof albums)[number]) => ({
   collectionName: title,
   artistName: artist,
   trackCount: songs,
-  releaseDate: `${2015 + id}-05-21T07:00:00Z`,
+  releaseDate: `${2015 + (id % 1000)}-05-21T07:00:00Z`,
 });
 const songItems = (album: (typeof albums)[number]) =>
   Array.from({ length: album.songs }, (_, index) => ({
@@ -43,6 +43,19 @@ const artistItem = {
   artistId: JUNE,
   artistName: 'June & the Lanterns',
 };
+
+/** An artist with enough albums to scroll through. */
+export const manyAlbums = () => [
+  artistItem,
+  ...Array.from({ length: 60 }, (_, index) =>
+    albumItem({
+      id: 1000 + index,
+      title: `Album ${index + 1}`,
+      artist: artistItem.artistName,
+      songs: 5,
+    }),
+  ),
+];
 
 type Reply = object[] | 'offline' | 'refused' | Promise<object[]>;
 

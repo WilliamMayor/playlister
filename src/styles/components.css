@@ -23,6 +23,12 @@ ul,
 ol {
   margin: 0;
 }
+h1,
+h2,
+h3,
+p {
+  overflow-wrap: anywhere; /* names can be one very long word */
+}
 ul,
 ol {
   padding: 0;
