@@ -54,6 +54,8 @@ export interface Notice {
   text: string;
   /** What Undo goes back to. */
   undo?: readonly Pick[];
+  /** Stays when the screen next changes, but not the time after. */
+  outlivesScreen?: boolean;
 }
 
 export interface PicksState {
@@ -84,8 +86,11 @@ export interface PicksStore extends ReadableStore<PicksState> {
   removeAlbum(album: Album): void;
   learnAlbum(album: Album, songs: readonly Song[]): void;
   removeRow(row: PickRow): void;
-  /** Also stops albums and playlists still loading. */
-  clear(): void;
+  /**
+   * Also stops albums and playlists still loading. Set `outlivesScreen` if the screen is about
+   * to change, so that Undo is offered on the next one.
+   */
+  clear(options?: { outlivesScreen: boolean }): void;
   undo(): void;
   dismissNotice(): void;
   /** Clears messages that belong to the screen she is leaving. */
@@ -282,11 +287,13 @@ export function createPicksStore(
       const picks = removeSongs(store.get().picks, songIds);
       change(picks, `Removed “${name}”`);
     },
-    clear() {
+    clear(options) {
       stopAddingAll();
       const { picks } = store.get();
       const cleared = count(picks.items.length, 'song');
       change({ ...picks, items: [] }, `Cleared ${cleared}`);
+      const { notice } = store.get();
+      if (notice && options) update({ notice: { ...notice, ...options } });
     },
     undo() {
       const { picks, notice, playlistAdd } = store.get();
@@ -302,12 +309,13 @@ export function createPicksStore(
       update({ notice: undefined });
     },
     leaveScreen() {
-      const failures = new Map(
-        [...store.get().failures].filter(([, { away }]) => !away),
-      );
-      const { playlistAdd } = store.get();
+      const { failures: all, notice: old, playlistAdd } = store.get();
+      const failures = new Map([...all].filter(([, { away }]) => !away));
+      const notice = old?.outlivesScreen
+        ? { ...old, outlivesScreen: false }
+        : undefined;
       update({
-        notice: undefined,
+        notice,
         failures,
         playlistAdd: playlistAdd?.state === 'adding' ? playlistAdd : undefined,
       });

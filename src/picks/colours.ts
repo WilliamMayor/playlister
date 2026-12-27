@@ -14,16 +14,24 @@ export interface PickColours {
 
 /** Takes the picks in the order added. Leaves out repeats, as the shuffle does. */
 export function colourPicks(picked: readonly Song[]): PickColours {
+  const groups = groupByAlbum(removeDuplicates(picked).songs);
+  return colourAlbums(groups.map((group) => group.songs));
+}
+
+/** Takes each album's songs, with a song that has no album on its own. */
+export function colourAlbums(
+  groups: readonly (readonly Song[])[],
+): PickColours {
   const bars: (number | undefined)[] = [];
   const songs = new Map<string, number>();
   const albums = new Map<string, number>();
   let used = 0;
-  for (const group of groupByAlbum(removeDuplicates(picked).songs)) {
-    const hasAlbum = group.songs.some(
+  for (const group of groups) {
+    const hasAlbum = group.some(
       ({ albumId, albumTitle }) => albumId || albumTitle,
     );
     const hue = hasAlbum ? (200 + 137.5 * used++) % 360 : undefined;
-    for (const { id, albumId } of group.songs) {
+    for (const { id, albumId } of group) {
       bars.push(hue);
       if (hue === undefined) continue;
       songs.set(id, hue);

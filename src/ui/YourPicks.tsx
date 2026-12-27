@@ -99,7 +99,7 @@ function RowCover({ row }: { row: PickRow }) {
 
 /** One song can't be shuffled, so then it says what to do instead. */
 export function ShuffleButton() {
-  const { router, picks } = useStores();
+  const { router, picks, mix } = useStores();
   const total = useStore(picks).picks.items.length;
   const hintId = useId();
   if (total === 0) return null;
@@ -116,7 +116,11 @@ export function ShuffleButton() {
         type="button"
         aria-disabled={isTooFew}
         aria-describedby={isTooFew ? hintId : undefined}
-        onClick={() => isTooFew || router.go({ screen: 'shuffle' })}
+        onClick={() => {
+          if (isTooFew) return;
+          mix.shuffle();
+          router.go({ screen: 'shuffle' });
+        }}
       >
         <Shuffle className="icon" /> Shuffle {count(total, 'song')}
       </button>

@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createMixStore, type MixStore } from './mix/mixStore.ts';
 import type { MusicService } from './music/service.ts';
 import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
@@ -16,6 +17,8 @@ export interface Stores {
   router: Router;
   picks: PicksStore;
   search: SearchStore;
+  /** The shuffled order, and saving it. */
+  mix: MixStore;
   /** Spoken by screen readers, and not shown. */
   announcement: ReadableStore<Announcement>;
   announce(text: string): void;
@@ -32,24 +35,54 @@ export interface Stores {
     artistAlbums: Map<string, readonly Album[]>;
     albumSongs: Map<string, readonly Song[]>;
   };
+  /** Stops everything still running, because other stores will replace these. */
+  close(): void;
 }
 
-export function createStores(service: MusicService, router: Router): Stores {
+export function createStores(
+  service: MusicService,
+  router: Router,
+  /** A save worked after `close`, so the stores that took over should know. */
+  onLateSave: (name: string) => void,
+): Stores {
   const announcement = createStore<Announcement>({ text: '' });
   // A new object each time, so that the same words are spoken again.
   const announce = (text: string) => announcement.set({ text });
+  const storage = browserStorage();
+  const picks = createPicksStore(service, storage, announce);
+  const mix = createMixStore(service, picks, {
+    storage,
+    announce,
+    onSaved: () => router.go({ screen: 'saved' }),
+    onLateSave,
+  });
+  // Before any screen hears of the change, so that Shuffle has a mix to draw.
+  const followRoute = () => {
+    const { screen } = router.get();
+    if (screen === 'shuffle') mix.open();
+    else mix.close();
+    if (screen === 'saved' && !mix.get().failure) mix.dismissNews();
+  };
+  followRoute();
+  const stopFollowing = router.subscribe(followRoute);
   return {
     service,
     router,
     announcement,
     announce,
-    picks: createPicksStore(service, browserStorage(), announce),
+    picks,
+    mix,
     search: createSearchStore(service, {
       announce,
       onSettle: (term) => router.replace({ screen: 'search', term }),
     }),
     opened: { artists: new Map(), albums: new Map() },
     loaded: { artistAlbums: new Map(), albumSongs: new Map() },
+    close() {
+      stopFollowing();
+      mix.stop();
+      picks.stopAddingAll();
+    },
   };
 }
 

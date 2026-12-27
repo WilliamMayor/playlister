@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /** JSON to reply with, or an HTTP status for Apple refusing. */
 type Reply = object | number;
@@ -16,6 +16,10 @@ export interface MockApple {
   /** What she does in Apple's sign-in window, unless the browser blocks it. */
   signInWindow: 'accept' | 'close' | 'blocked';
   signOutWorks: boolean;
+  /** For creating a playlist, or 'lost' for a reply that never arrives. */
+  createStatus: number | 'lost';
+  /** The name and song IDs of each playlist she has made. */
+  created: { name: string; songIds: string[] }[];
 }
 
 const song = (index: number) => ({
@@ -58,6 +62,8 @@ export async function mockApple(page: Page): Promise<MockApple> {
     catalogStatus: 200,
     signInWindow: 'accept',
     signOutWorks: true,
+    createStatus: 201,
+    created: [],
   };
   // The container has no network, which would make a closed window look like
   // being offline.
@@ -77,6 +83,7 @@ export async function mockApple(page: Page): Promise<MockApple> {
   );
   await page.route('https://api.music.apple.com/**', async (route) => {
     const url = new URL(route.request().url());
+    if (route.request().method() === 'POST') return create(route, mock);
     const isPersonal = url.pathname.startsWith('/v1/me/');
     let status = isPersonal ? mock.personalStatus : mock.catalogStatus;
     let json = usualReply(url);
@@ -91,6 +98,21 @@ export async function mockApple(page: Page): Promise<MockApple> {
     });
   });
   return mock;
+}
+
+function create(route: Route, mock: MockApple) {
+  if (mock.createStatus === 'lost') return route.abort();
+  if (mock.createStatus === 201) {
+    const { attributes, relationships } = route.request().postDataJSON();
+    const songs: { id: string }[] = relationships.tracks.data;
+    const songIds = songs.map(({ id }) => id);
+    mock.created.push({ name: attributes.name, songIds });
+  }
+  return route.fulfill({
+    status: mock.createStatus,
+    headers: { 'access-control-allow-origin': '*' },
+    json: { data: [{ id: `p.${mock.created.length}` }] },
+  });
 }
 
 /** Skips signing in, as for someone who did so on an earlier visit. */

@@ -824,6 +824,11 @@ html:has(.toast) {
   .split--shuffle > :first-child {
     position: sticky;
     top: var(--space-4);
+    max-height: calc(100vh - 2rem);
+    overflow: auto;
+    /* So that scrolling doesn't cut off focus rings */
+    margin: calc(-1 * var(--space-2));
+    padding: var(--space-2);
   }
   .split--shuffle .tray {
     position: static;

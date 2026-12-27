@@ -70,6 +70,23 @@ describe('shuffleSongs', () => {
     expect(input).toEqual([...mix, copy]);
   });
 
+  it('returns the album groups it used, in the order given', () => {
+    const inOrder = [
+      makeSong({ id: '1', title: 'One', albumId: 'x', albumTitle: 'Hits' }),
+      makeSong({ id: '2', title: 'Two', albumId: 'y', albumTitle: 'Hits' }),
+      makeSong({ id: '3', title: 'Three', albumTitle: 'Hits' }),
+      makeSong({ id: '4', title: 'Four' }),
+      makeSong({ id: '5', title: 'One', albumId: 'z' }),
+    ];
+    const groups = Array.from({ length: 20 }, (_, seed) =>
+      shuffleSongs(inOrder, createRandom(seed)).albums.map(({ songs }) =>
+        ids(songs),
+      ),
+    );
+    for (const group of groups)
+      expect(group).toEqual([['1', '3'], ['2'], ['4']]);
+  });
+
   it('gives the same order for the same seed and another for each other', () => {
     const mix = makeMix(12, 12, 12, 12, 12);
     expect(order(mix, 5)).toEqual(order(mix, 5));
@@ -241,6 +258,7 @@ describe('shuffleSongs', () => {
     expect(shuffleSongs([], createRandom(1))).toEqual({
       songs: [],
       duplicates: [],
+      albums: [],
     });
     expect(order(makeSingles(1), 1)).toEqual([song]);
     expect(order(makeMix(2), 1)).toHaveLength(2);

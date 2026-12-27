@@ -1,0 +1,418 @@
+import type { MusicFailure } from '../music/errors.ts';
+import type { MusicService } from '../music/service.ts';
+import type { Song } from '../music/types.ts';
+import { albumStatus, pickedIds } from '../picks/picks.ts';
+import type { PicksStore } from '../picks/picksStore.ts';
+import type { RandomSource } from '../shuffle/random.ts';
+import { createStore, type ReadableStore } from '../store.ts';
+import { failureFrom } from '../ui/failureWords.ts';
+import { type Mix, shuffleMix } from './mix.ts';
+import { suggestName, unusedName } from './names.ts';
+import {
+  loadMix,
+  loadSaving,
+  type MixStorage,
+  saveMix,
+  storeSaving,
+} from './storedMix.ts';
+
+/** Failures that leave something on Apple Music for her to look for. */
+export type KeptFailure =
+  | { kind: 'save-unconfirmed'; name: string }
+  | {
+      kind: 'partial-save';
+      name: string;
+      /** What the name box was changed to. */
+      nextName: string;
+      saved: number;
+      total: number;
+    };
+
+export type SaveFailure =
+  Exclude<MusicFailure, { kind: KeptFailure['kind'] }> | KeptFailure;
+
+export interface LastSave {
+  name: string;
+  /** In the order saved. */
+  songs: readonly Song[];
+  albums: Mix['albums'];
+  /** True in the demo, where nothing was saved. */
+  simulated: boolean;
+}
+
+/** An album or playlist that was still loading when she shuffled. */
+export interface MissingMusic {
+  id: string;
+  title: string;
+  isPlaylist: boolean;
+  /** `none` if there is nothing to say, such as when it failed or was undone. */
+  state: 'loading' | 'arrived' | 'none';
+}
+
+export interface MixState {
+  mix: Mix | undefined;
+  /** What is in the name box. */
+  name: string;
+  isNameTyped: boolean;
+  missing: readonly MissingMusic[];
+  isSaving: boolean;
+  /** How many saves have started, to tell two identical failures apart. */
+  saveCount: number;
+  failure: SaveFailure | undefined;
+  lastSave: LastSave | undefined;
+  /** How a save ended needs saying on whichever screen she is on. */
+  hasNews: boolean;
+  /** The name of a playlist that was being saved when the page closed. */
+  interrupted: string | undefined;
+  /** Names a new playlist shouldn't be given. */
+  usedNames: readonly string[];
+}
+
+export interface MixStore extends ReadableStore<MixState> {
+  /** Always makes a new order. Does nothing while saving. */
+  shuffle(): void;
+  /** Call when Shuffle is shown. Keeps the order unless her picks changed. */
+  open(): void;
+  /** Call when any other screen is shown. */
+  close(): void;
+  setName(name: string): void;
+  /** Does nothing if already saving, or without a name. */
+  save(): void;
+  dismissFailure(): void;
+  /** Also forgets the failure, if that was the news. */
+  dismissNews(): void;
+  dismissInterrupted(): void;
+  /** Another tab may have finished the save, or dismissed the message. */
+  recheckInterrupted(): void;
+  /** Call when a save left behind by signing out turns out to have worked. */
+  confirmInterrupted(name: string): void;
+  /** Forgets the mix and the last save, and clears her picks. */
+  startOver(): void;
+  /**
+   * Call when another store takes over. A save still running then leaves what
+   * is stored alone, except to record that it worked.
+   */
+  stop(): void;
+}
+
+interface MixOptions {
+  storage: MixStorage | undefined;
+  announce(text: string): void;
+  /** Saved, or in the demo pretended to, while Shuffle is still open. */
+  onSaved(): void;
+  /** A save worked after `stop`. */
+  onLateSave(name: string): void;
+  random?: RandomSource;
+  today?: () => Date;
+}
+
+export function createMixStore(
+  service: Pick<MusicService, 'mode' | 'createPlaylist'>,
+  picks: Pick<PicksStore, 'get' | 'subscribe' | 'clear'>,
+  {
+    storage,
+    announce,
+    onSaved,
+    onLateSave,
+    random = Math.random,
+    today = () => new Date(),
+  }: MixOptions,
+): MixStore {
+  const { mode } = service;
+  const stored = loadMix(storage, mode);
+  const interrupted = loadSaving(storage, mode);
+  const store = createStore<MixState>({
+    mix: stored?.mix,
+    name: stored?.name ?? '',
+    isNameTyped: stored?.isNameTyped ?? false,
+    missing: (stored?.missing ?? []).map((album) => ({
+      ...album,
+      state: 'none',
+    })),
+    isSaving: false,
+    saveCount: 0,
+    failure: stored?.failure,
+    lastSave: stored?.lastSave,
+    // She may not have seen it, and the playlist could be there.
+    hasNews: stored?.failure?.kind === 'save-unconfirmed',
+    interrupted,
+    usedNames: withName(stored?.usedNames ?? [], interrupted),
+  });
+  let isOpen = false;
+  /** Saved, and about to leave Shuffle. */
+  let hasSaved = false;
+  let isStopped = false;
+
+  /** For what a reload doesn't keep. */
+  const show = (changes: Partial<MixState>) =>
+    store.set({ ...store.get(), ...changes });
+
+  function update(changes: Partial<MixState>) {
+    show(changes);
+    const { failure, missing, ...state } = store.get();
+    saveMix(storage, mode, {
+      usedNames: state.usedNames,
+      mix: state.mix,
+      name: state.name,
+      isNameTyped: state.isNameTyped,
+      missing: missing.map(({ id, title, isPlaylist }) => ({
+        id,
+        title,
+        isPlaylist,
+      })),
+      lastSave: state.lastSave,
+      failure: failure && isKept(failure) ? failure : undefined,
+    });
+  }
+
+  function findLoading(): MissingMusic[] {
+    const { adding, playlistAdd } = picks.get();
+    const loading = [...adding.values()].map(
+      ({ id, title }): MissingMusic => ({
+        id,
+        title,
+        isPlaylist: false,
+        state: 'loading',
+      }),
+    );
+    if (playlistAdd?.state === 'adding') {
+      const { id, name: title } = playlistAdd.playlist;
+      loading.push({ id, title, isPlaylist: true, state: 'loading' });
+    }
+    return loading;
+  }
+
+  /** Its songs among her picks. For an album, none until she has them all. */
+  function findSongIds({ id, title, isPlaylist }: MissingMusic) {
+    const { picks: picked } = picks.get();
+    if (isPlaylist) {
+      return picked.items
+        .filter(({ playlist }) => playlist?.id === id)
+        .map(({ song }) => song.id);
+    }
+    const { state } = albumStatus(picked, { id, title, artist: '' });
+    return (state === 'all' && picked.albums.get(id)?.songIds) || [];
+  }
+
+  /** Works out what the mix lacks. Her picks can change on any screen. */
+  function checkMissing() {
+    const { mix, missing, isSaving } = store.get();
+    if (!mix || isSaving) return;
+    const loading = findLoading();
+    const isSame = (a: MissingMusic) => (b: MissingMusic) =>
+      a.id === b.id && a.isPlaylist === b.isPlaylist;
+    // Music added later counts as a change to her picks, unless she can see the
+    // mix, which must then stay as it is.
+    const added = isOpen
+      ? loading.filter((music) => !missing.some(isSame(music)))
+      : [];
+
+    const from = new Set(mix.from);
+    const next = [...missing, ...added].map((music): MissingMusic => {
+      if (loading.some(isSame(music))) return { ...music, state: 'loading' };
+      const hasArrived = findSongIds(music).some((id) => !from.has(id));
+      return { ...music, state: hasArrived ? 'arrived' : 'none' };
+    });
+    const hasChanged =
+      added.length > 0 ||
+      next.some(({ state }, index) => state !== missing[index]?.state);
+    if (hasChanged) update({ missing: next });
+  }
+
+  /** Whether her picks are what the mix was made from. */
+  function isCurrent({ from }: Mix): boolean {
+    const ids = pickedIds(picks.get().picks);
+    const late = store.get().missing.filter(({ state }) => state === 'arrived');
+    const expected = new Set([...from, ...late.flatMap(findSongIds)]);
+    return (
+      expected.size === ids.size && [...expected].every((id) => ids.has(id))
+    );
+  }
+
+  function shuffle() {
+    const { mix, name, isNameTyped, failure, usedNames, isSaving, hasNews } =
+      store.get();
+    const { picks: picked } = picks.get();
+    if (isSaving || picked.items.length === 0) return;
+    const songs = picked.items.map(({ song }) => song);
+    const keepsName = isNameTyped && name.trim() !== '';
+    update({
+      mix: shuffleMix(songs, random, mix),
+      name: keepsName ? name : suggestName(picked.items, usedNames, today()),
+      isNameTyped: keepsName,
+      missing: findLoading(),
+      failure: failure && isKept(failure) ? failure : undefined,
+      hasNews: hasNews && !failure,
+    });
+  }
+
+  function setInterrupted(name: string | undefined) {
+    storeSaving(storage, mode, name);
+    update({ interrupted: name });
+  }
+
+  /** The newer store has its own mix, and may be saving it. */
+  function recordLateSave(name: string) {
+    if (loadSaving(storage, mode) === name) {
+      storeSaving(storage, mode, undefined);
+    }
+    const latest = loadMix(storage, mode);
+    if (latest) {
+      const usedNames = withName(latest.usedNames, name);
+      saveMix(storage, mode, { ...latest, usedNames });
+    }
+    onLateSave(name);
+  }
+
+  async function save() {
+    const { mix, isSaving, saveCount } = store.get();
+    const name = store.get().name.trim();
+    if (!mix || !name || isSaving) return;
+    update({
+      isSaving: true,
+      saveCount: saveCount + 1,
+      failure: undefined,
+      hasNews: false,
+    });
+    announce('Saving…');
+    if (mode !== 'demo') storeSaving(storage, mode, name);
+    try {
+      const { simulated } = await service.createPlaylist({
+        name,
+        songs: mix.songs,
+      });
+      if (isStopped) {
+        recordLateSave(name);
+        return;
+      }
+      storeSaving(storage, mode, undefined);
+      const usedNames = withName(store.get().usedNames, name);
+      const { songs, albums } = mix;
+      update({
+        // Until Saved is shown, another press would make a second playlist.
+        isSaving: isOpen,
+        lastSave: { name, songs, albums, simulated },
+        usedNames,
+        name: unusedName(name, usedNames),
+        interrupted: undefined,
+        hasNews: !isOpen,
+      });
+      if (isOpen) {
+        hasSaved = true;
+        onSaved();
+      }
+    } catch (error) {
+      // She is still told to look for it, which is right for any failure.
+      if (isStopped) return;
+      storeSaving(storage, mode, store.get().interrupted);
+      update({
+        isSaving: false,
+        hasNews: !isOpen,
+        ...describeFailure(failureFrom(error), name, mix),
+      });
+    }
+    checkMissing();
+  }
+
+  function describeFailure(
+    failure: MusicFailure,
+    name: string,
+    mix: Mix,
+  ): Partial<MixState> {
+    const usedNames = withName(store.get().usedNames, name);
+    switch (failure.kind) {
+      case 'save-unconfirmed':
+        return { failure: { kind: failure.kind, name }, usedNames };
+      case 'partial-save': {
+        const nextName = unusedName(name, usedNames);
+        const saved = failure.saved.length;
+        const total = mix.songs.length;
+        return {
+          failure: { kind: failure.kind, name, nextName, saved, total },
+          usedNames,
+          name: nextName,
+        };
+      }
+      default:
+        return { failure };
+    }
+  }
+
+  checkMissing();
+  const stopFollowingPicks = picks.subscribe(checkMissing);
+
+  return {
+    get: store.get,
+    subscribe: store.subscribe,
+    shuffle,
+    open() {
+      isOpen = true;
+      const { mix, isSaving, failure } = store.get();
+      // A failure is shown here, but a success is on Saved.
+      if (failure) show({ hasNews: false });
+      if (!isSaving && !(mix && isCurrent(mix))) shuffle();
+      checkMissing();
+    },
+    close() {
+      isOpen = false;
+      if (hasSaved) {
+        hasSaved = false;
+        show({ isSaving: false });
+        checkMissing();
+      }
+    },
+    setName(name) {
+      if (!store.get().isSaving) update({ name, isNameTyped: true });
+    },
+    save() {
+      void save();
+    },
+    dismissFailure() {
+      update({ failure: undefined });
+    },
+    dismissNews() {
+      if (store.get().failure) update({ failure: undefined, hasNews: false });
+      else show({ hasNews: false });
+    },
+    dismissInterrupted() {
+      setInterrupted(undefined);
+    },
+    recheckInterrupted() {
+      if (!loadSaving(storage, mode)) show({ interrupted: undefined });
+    },
+    confirmInterrupted(name) {
+      if (store.get().interrupted === name) show({ interrupted: undefined });
+    },
+    startOver() {
+      if (store.get().isSaving) return;
+      setInterrupted(undefined);
+      update({
+        mix: undefined,
+        name: '',
+        isNameTyped: false,
+        missing: [],
+        failure: undefined,
+        lastSave: undefined,
+        hasNews: false,
+      });
+      if (picks.get().picks.items.length > 0) {
+        picks.clear({ outlivesScreen: true });
+      }
+    },
+    stop() {
+      isStopped = true;
+      stopFollowingPicks();
+    },
+  };
+}
+
+function isKept(failure: SaveFailure): failure is KeptFailure {
+  return failure.kind === 'save-unconfirmed' || failure.kind === 'partial-save';
+}
+
+function withName(
+  names: readonly string[],
+  name: string | undefined,
+): readonly string[] {
+  return name === undefined || names.includes(name) ? names : [...names, name];
+}

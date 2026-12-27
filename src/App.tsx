@@ -6,15 +6,17 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { savingKey } from './mix/storedMix.ts';
 import type { MusicFailure } from './music/errors.ts';
 import { storageKey } from './picks/storedPicks.ts';
 import { hashFor, type Route } from './router.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { ArtistScreen } from './screens/ArtistScreen.tsx';
 import { PicksScreen } from './screens/PicksScreen.tsx';
-import { ShuffleScreen } from './screens/Placeholders.tsx';
 import { PlaylistsScreen } from './screens/PlaylistsScreen.tsx';
+import { SavedScreen } from './screens/SavedScreen.tsx';
 import { SearchScreen } from './screens/SearchScreen.tsx';
+import { ShuffleScreen } from './screens/ShuffleScreen.tsx';
 import { WelcomeScreen } from './screens/WelcomeScreen.tsx';
 import { StoresContext, useStore, useStores } from './stores.ts';
 import { AddFailures } from './ui/AddFailures.tsx';
@@ -22,6 +24,7 @@ import { FailureNote } from './ui/FailureNote.tsx';
 import { failureFrom } from './ui/failureWords.ts';
 import { focusHeading } from './ui/focus.ts';
 import { Mark } from './ui/Mark.tsx';
+import { SaveMessages } from './ui/SaveMessages.tsx';
 import { Spoken } from './ui/Spoken.tsx';
 import { Toast } from './ui/Toast.tsx';
 import { PicksPanel, PicksTray } from './ui/YourPicks.tsx';
@@ -52,11 +55,14 @@ function Shell() {
   useScreenChange(screenKey, title);
   const { signOut, signOutProblem } = useSignOut(screenKey);
   const isPicks = route.screen === 'picks';
-  const hasPanel = entered && !isPicks && route.screen !== 'shuffle';
+  const isShuffle = route.screen === 'shuffle';
+  const hasPanel =
+    entered && !isPicks && !isShuffle && route.screen !== 'saved';
   const hasTray = (hasPanel || isPicks) && items.length > 0;
   const content = (
     <>
       {signOutProblem}
+      {entered && <SaveMessages screen={route.screen} />}
       <AddFailures />
       {screen.content}
     </>
@@ -64,7 +70,7 @@ function Shell() {
 
   return (
     <div
-      className={`app ${hasPanel ? 'has-side' : ''} ${hasTray ? 'has-tray' : ''}`}
+      className={`app ${hasPanel ? 'has-side' : ''} ${hasTray || isShuffle ? 'has-tray' : ''}`}
     >
       <button className="skip" type="button" onClick={focusHeading}>
         Skip to content
@@ -168,9 +174,11 @@ const welcome: Screen = {
 
 /** What to show for the address, which may not be possible as it stands. */
 function useScreen(): Screen {
-  const { router, search, opened } = useStores();
+  const { router, search, opened, picks, mix } = useStores();
   const { entered } = useStore(useVisit());
   const route = useStore(router);
+  const { items } = useStore(picks).picks;
+  const { mix: current, lastSave } = useStore(mix);
   const isWide = useIsWide();
 
   const screen = entered ? find() : welcome;
@@ -218,8 +226,16 @@ function useScreen(): Screen {
         return { route, title: 'Your picks', content: <PicksScreen /> };
       case 'playlists':
         return { route, title: 'Your playlists', content: <PlaylistsScreen /> };
-      case 'shuffle':
-        return { route, title: 'Shuffle', content: <ShuffleScreen /> };
+      case 'shuffle': {
+        if (!current || items.length === 0) return undefined;
+        const content = <ShuffleScreen mix={current} />;
+        return { route, title: 'Shuffle', content };
+      }
+      case 'saved': {
+        if (!lastSave) return undefined;
+        const title = lastSave.simulated ? 'End of the demo' : 'Saved';
+        return { route, title, content: <SavedScreen save={lastSave} /> };
+      }
     }
   }
 }
@@ -255,11 +271,14 @@ function useScreenChange(key: string, title: string) {
 
 /** Hidden tabs don't search, and picks may change in another tab. */
 function useOutsideChanges() {
-  const { service, picks, search } = useStores();
+  const { service, picks, search, mix } = useStores();
   useEffect(() => {
     const onVisibility = () => search.setVisible(!document.hidden);
     const onStorage = ({ key }: StorageEvent) => {
       if (key === storageKey(service.mode) || key === null) picks.reload();
+      if (key === savingKey(service.mode) || key === null) {
+        mix.recheckInterrupted();
+      }
     };
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
@@ -268,7 +287,7 @@ function useOutsideChanges() {
       document.removeEventListener('visibilitychange', onVisibility);
       removeEventListener('storage', onStorage);
     };
-  }, [service, picks, search]);
+  }, [service, picks, search, mix]);
 }
 
 function Announcer() {
