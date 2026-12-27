@@ -1,0 +1,79 @@
+# Working on Playlister
+
+What the app is and how to run it: `README.md`. The full plan is `build-plan.md` on Kando task #eda.
+
+## Commands
+
+Run `npm ci` first: each git worktree needs its own `node_modules`. If `npm` isn't on your PATH, use `mise exec -- npm …`.
+
+| Command | Does |
+|---|---|
+| `npm run check` | Every check. Must pass before review and before merging |
+| `npm run dev` | Dev server |
+| `npm run lint:fix` | Fixes formatting, import order and simple lint problems |
+| `npm test -- src/music` | Unit tests under one path |
+| `npm run build && npm run test:browser -- -g "name"` | Browser tests matching a name |
+
+Browser tests run against `dist/`, so rebuild after a change or you will test the old build. They run in a container with **no network**, so anything from Apple must be mocked with `page.route`. That also lets several worktrees test at once. A failed test leaves a trace in `test-results/`.
+
+`@playwright/test` is pinned to an exact version because it must match the container image. Upgrading it means pulling the new image (about 3 GB).
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `src/main.tsx` | Start-up: picks the service and renders the app |
+| `src/App.tsx` | App shell. A placeholder until the real screens arrive (#b89) |
+| `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
+| `src/music/service.ts` | The `MusicService` interface |
+| `src/music/errors.ts` | Every way a service call can fail |
+| `src/music/createMusicService.ts` | The only place that chooses between services |
+| `src/music/demo/` | Demo service. A placeholder until #mx7 |
+| `src/music/apple/` | Apple Music service. A placeholder until #j4q |
+| `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
+| `src/shuffle/` | The shuffle, a pure module (#rzj creates it) |
+| `browser-tests/` | Playwright tests |
+| `scripts/` | Build and test scripts. Node runs `.ts` files directly |
+
+Unit tests sit beside the code as `name.test.ts`.
+
+To avoid collisions while tasks run in parallel, keep to your task's own files and folder where you can. When you replace a placeholder service, keep its exported function's name and arguments.
+
+## Conventions
+
+- **Screens use `MusicService` only**, never a particular service.
+- **Failures:** service methods reject with `MusicServiceError`; switch on `error.failure.kind`. Finding nothing is not a failure, and resolves with empty lists. An aborted request rejects with the signal's reason, which screens should ignore.
+- **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
+- **Changing `types.ts`, `service.ts` or `errors.ts`** affects other tasks. Comment on each task that depends on them, and update the fake.
+- **Imports** include the file extension (`./types.ts`).
+- **Addresses:** the site is served from a sub-path by a static host. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one.
+- **Accessibility:** WCAG 2.2 AA, from 320px wide.
+- **Apple:** no Apple logos, icons, fonts or copied screens. "Apple Music" appears only as plain text.
+- **Dependencies:** add one only when it clearly earns its place, and say why in the commit.
+- **Commits:** small, with messages that explain why.
+
+## Secrets
+
+- Never commit, print or paste a private key or a token. Git ignores `*.p8` and `.env*`; keep it that way.
+- The build reads the signed developer token from `VITE_APPLE_MUSIC_TOKEN`. Anything named `VITE_*` ends up in the public page, so the private key must never be in one.
+
+## Review, merge and hand on
+
+`main` is local only. **Never push, create a GitHub repo or publish anything.** If billy or `build-plan.md` says something different from this section, that wins.
+
+1. **Build** on your task's branch. Get `npm run check` passing, commit, comment on the task, and delegate it to **reviewer**.
+2. **Review.** The reviewer saves `review.md` on the task and delegates it back to whoever built it, even when approved, saying "Approved, please merge" or "Changes needed".
+3. **Merge**, once approved:
+   1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`.
+   2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, another agent is merging, so try again.
+   3. Move the task to **review**, which means "merged, waiting for billy to mark it done".
+4. **Start what is next.** In the task table in `build-plan.md`, find the tasks that needed yours. Delegate each one to the agent listed if everything it needs is merged, it is still in To do and it has no delegate. Check with `git log main --merges` and the task's status. Never delegate #9jy, which is for billy.
+5. **Clear your own delegation** last, because that ends your session.
+
+If a task has no commits, skip the merge. It counts as merged when it moves to review.
+
+When stuck:
+
+- For a choice that can be undone, take the sensible option, record it in a comment and carry on.
+- After two rounds of "changes needed", or for a question about scope, comment on #eda, delegate **#eda** to planner, and clear your own delegation.
+- Put follow-ups you don't need for your own criteria in child tasks of #eda, assigned to billy, with no delegate.
