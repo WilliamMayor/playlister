@@ -72,6 +72,22 @@ test('an album’s own screen counts only what can be played', async ({
   expect(apple.created[0]?.songIds.toSorted()).toEqual(['901', '903']);
 });
 
+test('an album’s own screen still counts right after another tab changes her picks', async ({
+  page,
+}) => {
+  apple.unplayable = [2];
+  await page.goto('./#search/real');
+  await page.getByRole('link', { name: 'Real Album', exact: true }).click();
+  await expect(button(page, 'Add 2 songs')).toBeVisible();
+  // The picks are read again, which forgets albums she has picked nothing from.
+  await page.evaluate(() => dispatchEvent(new StorageEvent('storage')));
+  await button(page, 'Add Real Song 1').click();
+  await expect(button(page, 'Add the other song')).toBeVisible();
+  await button(page, 'Add Real Song 3').click();
+  await button(page, '2 added. Remove').click();
+  await expect(button(page, 'Add 2 songs')).toBeVisible();
+});
+
 test('an album with nothing to play adds nothing and says so', async ({
   page,
 }) => {

@@ -171,13 +171,16 @@ export function createPicksStore(
     stopAdding(album.id);
     setFailure(album.id, undefined);
     const known = learnAlbum(store.get().picks, album, songs);
+    const next = addSongs(known, withAlbum(album, songs));
+    const rest =
+      next === known ? 'You already have the rest of' : 'Added the rest of';
     const left = songs.filter(({ unavailable }) => unavailable).length;
     // The count goes first, because a long title is cut short.
     const text =
       left > 0
-        ? `${count(left, 'song')} can’t be played. Added the rest of “${album.title}”`
+        ? `${count(left, 'song')} can’t be played. ${rest} “${album.title}”`
         : `Added “${album.title}”`;
-    change(addSongs(known, withAlbum(album, songs)), text);
+    change(next, text);
   }
 
   async function addAlbum(album: Album) {

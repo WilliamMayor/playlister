@@ -255,6 +255,19 @@ describe('an album with songs that can’t be played', () => {
     );
   });
 
+  test('does not claim to add the others when she has them already', async () => {
+    const { store, calls, ids } = app;
+    store.addSong(first);
+    store.addSong(third);
+    store.addAlbum(harbour);
+    calls.get('harbour')?.reply([first, gone, third]);
+    await settle();
+    expect(ids()).toEqual(['harbour1', 'harbour3']);
+    expect(store.get().notice).toEqual({
+      text: '1 song can’t be played. You already have the rest of “Harbour Lights”',
+    });
+  });
+
   test('adds nothing and says so when none can be', async () => {
     const { store, calls, ids, announced } = app;
     store.showAlbum(harbour.id);

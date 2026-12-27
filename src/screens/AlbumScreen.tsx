@@ -97,16 +97,18 @@ interface WholeAlbumButtonProps {
 
 function WholeAlbumButton({ album, songs }: WholeAlbumButtonProps) {
   const { picks } = useStores();
-  const { state, picked } = albumStatus(useStore(picks).picks, album);
-  const total = songs.filter(({ unavailable }) => !unavailable).length;
+  const { picked } = albumStatus(useStore(picks).picks, album);
+  const playable = songs.filter(({ unavailable }) => !unavailable);
+  const total = new Set(playable.map(({ id }) => id)).size;
   // "All" would be wrong if some can't be played.
-  const isWhole = total === songs.length && total > 1;
+  const isWhole = playable.length === songs.length && total > 1;
   const other = total - picked;
-  const isAll = state === 'all';
+  // The status can go by Apple's track count, which includes unplayable songs.
+  const isAll = picked >= total;
   const Icon = isAll ? Check : Plus;
   const label = isAll
     ? `${isWhole ? 'All ' : ''}${total} added. Remove`
-    : state === 'none'
+    : picked === 0
       ? `Add ${isWhole ? 'all ' : ''}${count(total, 'song')}`
       : `Add the other ${other === 1 ? 'song' : count(other, 'song')}`;
   return (
