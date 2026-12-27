@@ -48,11 +48,7 @@ export function SaveMessages({ screen }: { screen: Route['screen'] }) {
       )}
       {hasNews && !failure && lastSave && (
         <Note
-          title={
-            lastSave.simulated
-              ? 'Nothing was saved to Apple Music'
-              : `“${lastSave.name}” is saved`
-          }
+          title={`“${lastSave.name}” is saved`}
           isInformation
           actions={
             <>
@@ -63,9 +59,7 @@ export function SaveMessages({ screen }: { screen: Route['screen'] }) {
             </>
           }
         >
-          {lastSave.simulated
-            ? 'That’s the end of the demo.'
-            : 'It’s on Apple Music, in the order you saw.'}
+          It’s on Apple Music, in the order you saw.
         </Note>
       )}
     </>

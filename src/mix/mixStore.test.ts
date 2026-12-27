@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { type MusicFailure, MusicServiceError } from '../music/errors.ts';
 import { createFakeMusicService, makeSong } from '../music/fake.ts';
-import type { MusicMode } from '../music/service.ts';
 import type {
   Album,
   NewPlaylist,
@@ -30,7 +29,7 @@ const nightSongs = onAlbum(night, 3);
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Like opening the app: `items` is what the browser has stored. */
-function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
+function open(items = new Map<string, string>()) {
   const storage = {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
@@ -45,7 +44,7 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
   let sendPlaylist: (songs: Song[]) => void = () => {};
   let failAlbum: (error: unknown) => void = () => {};
   const service = {
-    ...createFakeMusicService({ mode }),
+    ...createFakeMusicService(),
     getPlaylistSongs: () =>
       new Promise<PlaylistSongs>((resolve) => {
         sendPlaylist = (songs) => resolve({ songs, unavailable: [] });
@@ -108,7 +107,7 @@ function open(mode: MusicMode = 'apple', items = new Map<string, string>()) {
       if (outcome) latest?.fail(outcome);
       else {
         const name = latest?.playlist.name ?? '';
-        latest?.reply({ id: 'p', name, simulated: mode === 'demo' });
+        latest?.reply({ id: 'p', name });
       }
       await settle();
       if (!outcome) mix.close();
@@ -149,17 +148,12 @@ describe('opening Shuffle', () => {
   test('gives the kept order, name and groups after a reload', () => {
     app.mix.shuffle();
     app.mix.setName('For the car');
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.open();
     expect(next.mix.get().mix).toEqual(app.mix.get().mix);
     expect(next.mix.get().name).toBe('For the car');
     next.mix.shuffle();
     expect(next.mix.get().name).toBe('For the car');
-  });
-
-  test('keeps the demo and real use apart', () => {
-    app.mix.shuffle();
-    expect(open('demo', app.items).mix.get().mix).toBeUndefined();
   });
 
   test.each([
@@ -168,7 +162,7 @@ describe('opening Shuffle', () => {
     '{"version":1,"usedNames":[],"mix":{"songs":[],"albums":[[4]],"duplicates":[],"from":[],"missing":[],"name":"","isNameTyped":false}}',
     'null',
   ])('ignores damaged data: %s', (text) => {
-    const next = open('apple', new Map([['playlister:mix:apple', text]]));
+    const next = open(new Map([['playlister:mix:apple', text]]));
     expect(next.mix.get().mix).toBeUndefined();
     next.picks.addAlbumSongs(harbour, harbourSongs);
     next.mix.open();
@@ -226,10 +220,9 @@ describe('saving', () => {
     expect(app.saves[0]?.playlist.name).toBe('27 Dec shuffle');
     expect(app.saves[0]?.playlist.songs.map(({ id }) => id)).toEqual(order);
     expect(app.savedShown()).toBe(1);
-    const { lastSave } = open('apple', app.items).mix.get();
+    const { lastSave } = open(app.items).mix.get();
     expect(lastSave).toMatchObject({
       name: '27 Dec shuffle',
-      simulated: false,
     });
     expect(lastSave?.songs.map(({ id }) => id)).toEqual(order);
   });
@@ -246,7 +239,7 @@ describe('saving', () => {
   test('a second press after it saved, but before Saved is shown, is ignored', async () => {
     app.mix.open();
     app.mix.save();
-    app.saves[0]?.reply({ id: 'p', name: '', simulated: false });
+    app.saves[0]?.reply({ id: 'p', name: '' });
     await settle();
     app.mix.save();
     expect(app.saves).toHaveLength(1);
@@ -304,7 +297,7 @@ describe('saving', () => {
     const { songs } = app.mix.get().mix ?? { songs: [] };
     await app.save({
       kind: 'partial-save',
-      playlist: { id: 'p', name: '27 Dec shuffle', simulated: false },
+      playlist: { id: 'p', name: '27 Dec shuffle' },
       saved: songs.slice(0, 5),
       unsaved: songs.slice(5),
     });
@@ -321,14 +314,14 @@ describe('saving', () => {
     expect(app.mix.get()).toMatchObject(expected);
     app.mix.shuffle();
     expect(app.mix.get()).toMatchObject(expected);
-    expect(open('apple', app.items).mix.get()).toMatchObject(expected);
+    expect(open(app.items).mix.get()).toMatchObject(expected);
   });
 
   test('an unconfirmed save is remembered, and its name counts as used', async () => {
     app.mix.open();
     await app.save({ kind: 'save-unconfirmed' });
     expect(app.mix.get().name).toBe('27 Dec shuffle');
-    const next = open('apple', app.items);
+    const next = open(app.items);
     expect(next.mix.get().failure).toEqual({
       kind: 'save-unconfirmed',
       name: '27 Dec shuffle',
@@ -343,10 +336,10 @@ describe('saving', () => {
   test('an unconfirmed save is news on every visit, until dismissed', async () => {
     app.mix.open();
     await app.save({ kind: 'save-unconfirmed' });
-    const next = open('apple', app.items);
+    const next = open(app.items);
     expect(next.mix.get().hasNews).toBe(true);
     next.mix.dismissNews();
-    expect(open('apple', app.items).mix.get()).toMatchObject({
+    expect(open(app.items).mix.get()).toMatchObject({
       hasNews: false,
       failure: undefined,
     });
@@ -355,7 +348,7 @@ describe('saving', () => {
   test('other failures are not kept once she shuffles or reloads', async () => {
     app.mix.open();
     await app.save({ kind: 'offline' });
-    expect(open('apple', app.items).mix.get().failure).toBeUndefined();
+    expect(open(app.items).mix.get().failure).toBeUndefined();
     app.mix.shuffle();
     expect(app.mix.get().failure).toBeUndefined();
   });
@@ -403,17 +396,17 @@ describe('closing the page during a save', () => {
   function closeDuringSave() {
     app.mix.open();
     app.mix.save();
-    return open('apple', app.items);
+    return open(app.items);
   }
 
   test('is noticed next time, and stays until dismissed', () => {
     const next = closeDuringSave();
     expect(next.mix.get().interrupted).toBe('27 Dec shuffle');
-    expect(open('apple', app.items).mix.get().interrupted).toBeDefined();
+    expect(open(app.items).mix.get().interrupted).toBeDefined();
     next.mix.shuffle();
     expect(next.mix.get().name).toBe('27 Dec shuffle 2');
     next.mix.dismissInterrupted();
-    expect(open('apple', app.items).mix.get().interrupted).toBeUndefined();
+    expect(open(app.items).mix.get().interrupted).toBeUndefined();
   });
 
   test('is still noticed after another save fails, but not one that works', async () => {
@@ -421,23 +414,16 @@ describe('closing the page during a save', () => {
     next.mix.open();
     await next.save({ kind: 'offline' });
     expect(next.mix.get().interrupted).toBe('27 Dec shuffle');
-    expect(open('apple', app.items).mix.get().interrupted).toBe(
-      '27 Dec shuffle',
-    );
+    expect(open(app.items).mix.get().interrupted).toBe('27 Dec shuffle');
     await next.save();
     expect(next.mix.get().interrupted).toBeUndefined();
-    expect(open('apple', app.items).mix.get().interrupted).toBeUndefined();
+    expect(open(app.items).mix.get().interrupted).toBeUndefined();
   });
 
-  test('says nothing if the save had settled, or in the demo', async () => {
+  test('says nothing if the save had settled', async () => {
     app.mix.open();
     await app.save({ kind: 'offline' });
-    expect(open('apple', app.items).mix.get().interrupted).toBeUndefined();
-    const demo = open('demo');
-    demo.picks.addAlbumSongs(harbour, harbourSongs);
-    demo.mix.open();
-    demo.mix.save();
-    expect(open('demo', demo.items).mix.get().interrupted).toBeUndefined();
+    expect(open(app.items).mix.get().interrupted).toBeUndefined();
   });
 
   test('stops being noticed when another tab finishes that save', async () => {
@@ -446,7 +432,7 @@ describe('closing the page during a save', () => {
     next.mix.recheckInterrupted();
     expect(next.mix.get().interrupted).toBeUndefined();
     // Nor does it undo what the other tab stored.
-    expect(open('apple', app.items).mix.get().lastSave).toBeDefined();
+    expect(open(app.items).mix.get().lastSave).toBeDefined();
   });
 });
 
@@ -456,7 +442,7 @@ describe('signing out during a save', () => {
     app.mix.setName('First');
     app.mix.save();
     app.mix.stop();
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.shuffle();
     next.mix.open();
     next.mix.setName('Second');
@@ -471,7 +457,7 @@ describe('signing out during a save', () => {
     next.mix.confirmInterrupted('First');
     expect(next.mix.get().interrupted).toBeUndefined();
 
-    const reopened = open('apple', app.items).mix.get();
+    const reopened = open(app.items).mix.get();
     expect(reopened.mix).toEqual(next.mix.get().mix);
     expect(reopened).toMatchObject({ name: 'Second', interrupted: undefined });
     expect(reopened.usedNames).toContain('First');
@@ -481,7 +467,7 @@ describe('signing out during a save', () => {
     const next = signOutAndIn();
     await app.save({ kind: 'save-unconfirmed' });
     expect(app.lateSaves).toEqual([]);
-    const reopened = open('apple', app.items).mix.get();
+    const reopened = open(app.items).mix.get();
     expect(reopened.mix).toEqual(next.mix.get().mix);
     expect(reopened).toMatchObject({ name: 'Second', interrupted: 'First' });
   });
@@ -490,7 +476,7 @@ describe('signing out during a save', () => {
     const next = signOutAndIn();
     next.mix.save();
     await app.save();
-    expect(open('apple', app.items).mix.get().interrupted).toBe('Second');
+    expect(open(app.items).mix.get().interrupted).toBe('Second');
   });
 
   test('a newer save that fails does not bring back the settled one', async () => {
@@ -499,13 +485,13 @@ describe('signing out during a save', () => {
     await app.save();
     next.mix.confirmInterrupted('First');
     await next.save({ kind: 'offline' });
-    expect(open('apple', app.items).mix.get().interrupted).toBeUndefined();
+    expect(open(app.items).mix.get().interrupted).toBeUndefined();
   });
 
   test('later changes to the old picks store nothing', () => {
     const next = signOutAndIn();
     app.picks.clear();
-    expect(open('apple', app.items).mix.get().mix).toEqual(next.mix.get().mix);
+    expect(open(app.items).mix.get().mix).toEqual(next.mix.get().mix);
   });
 });
 
@@ -531,14 +517,14 @@ describe('an album still loading when she shuffles', () => {
     const order = app.order();
     app.mix.close();
     await app.sendAlbum(nightSongs);
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.open();
     expect(next.order()).toEqual(order);
     expect(next.messages()).toEqual(['n arrived']);
   });
 
   test('a reload stops it, so nothing is said', () => {
-    expect(open('apple', app.items).messages()).toEqual([]);
+    expect(open(app.items).messages()).toEqual([]);
   });
 
   test('failing leaves it to the other message, until tried again', async () => {
@@ -575,7 +561,7 @@ test('a playlist still loading when she shuffles is treated the same', async () 
   // One of its songs was in the mix already.
   await app.sendPlaylist([...nightSongs, harbourSongs[0] as Song]);
   expect(app.messages()).toEqual(['r arrived']);
-  const next = open('apple', app.items);
+  const next = open(app.items);
   next.mix.open();
   expect(next.order()).toEqual(order);
   expect(next.messages()).toEqual(['r arrived']);
@@ -671,23 +657,18 @@ describe('leaving out live recordings and covers', () => {
   test('is remembered after a reload, starting over and signing out', () => {
     app.mix.setLeaveOut('live', true);
     const order = app.order();
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.open();
     expect(next.order()).toEqual(order);
     next.mix.startOver();
     next.mix.stop();
-    const { leaveOut } = open('apple', app.items).mix.get();
+    const { leaveOut } = open(app.items).mix.get();
     expect(leaveOut).toEqual({ live: true, covers: false });
-  });
-
-  test('is separate for the demo', () => {
-    app.mix.setLeaveOut('live', true);
-    expect(open('demo', app.items).mix.get().leaveOut.live).toBe(false);
   });
 
   test('damaged choices leave nothing out', () => {
     app.items.set('playlister:leave-out:apple', '{"live":"yes"}');
-    const { leaveOut } = open('apple', app.items).mix.get();
+    const { leaveOut } = open(app.items).mix.get();
     expect(leaveOut).toEqual({ live: false, covers: false });
   });
 
@@ -696,7 +677,7 @@ describe('leaving out live recordings and covers', () => {
     const stored = JSON.parse(app.items.get(key) ?? '');
     for (const name of ['live', 'covers', 'leaveOut']) delete stored.mix[name];
     app.items.set(key, JSON.stringify(stored));
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.open();
     expect(next.order()).toEqual(app.order());
   });
@@ -705,7 +686,7 @@ describe('leaving out live recordings and covers', () => {
     const earlier = app.items.get('playlister:mix:apple') ?? '';
     app.mix.setLeaveOut('live', true);
     app.items.set('playlister:mix:apple', earlier);
-    const next = open('apple', app.items);
+    const next = open(app.items);
     next.mix.open();
     expect(next.order()).not.toContain('live');
   });
@@ -730,7 +711,7 @@ describe('leaving out live recordings and covers', () => {
       expect(app.order()).toEqual([]);
       app.mix.save();
       expect(app.saves).toHaveLength(0);
-      const next = open('apple', app.items);
+      const next = open(app.items);
       expect(next.order()).toEqual([]);
       next.mix.setLeaveOut('live', false);
       expect(next.order()).toEqual(['live']);
@@ -802,7 +783,7 @@ describe('starting fresh with other picks', () => {
     goBack();
     app.mix.close();
     expect(app.order()).toEqual(order);
-    const reopened = open('apple', app.items);
+    const reopened = open(app.items);
     expect(reopened.mix.get()).toMatchObject({
       name: 'For the car',
       isNameTyped: true,
@@ -852,7 +833,7 @@ describe('starting fresh with other picks', () => {
     const { songs } = app.mix.get().mix ?? { songs: [] };
     await app.save({
       kind: 'partial-save',
-      playlist: { id: 'p', name: '27 Dec shuffle', simulated: false },
+      playlist: { id: 'p', name: '27 Dec shuffle' },
       saved: songs.slice(0, 5),
       unsaved: songs.slice(5),
     });

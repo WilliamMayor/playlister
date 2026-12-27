@@ -2,8 +2,6 @@ import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility } from './accessibility.ts';
 import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 
-// This build has a made-up Apple token, and Apple is mocked.
-
 const LIBRARY = '/v1/me/library/playlists';
 let apple: MockApple;
 

@@ -1,16 +1,13 @@
 import { expect, it } from 'vitest';
-import { createMusicService, defaultMode } from './createMusicService.ts';
+import { createMusicService } from './createMusicService.ts';
 
-it('uses the demo when the build has no Apple token', () => {
-  expect(defaultMode(undefined)).toBe('demo');
-  expect(defaultMode('')).toBe('demo');
-  expect(defaultMode('a-token')).toBe('apple');
-});
-
-it('creates the demo service', () => {
-  expect(createMusicService('demo', undefined).mode).toBe('demo');
-});
-
-it('refuses to create the Apple service without a token', () => {
-  expect(() => createMusicService('apple', undefined)).toThrow(/token/);
-});
+it.each([undefined, ''])(
+  'lets nobody in without a token: %j',
+  async (token) => {
+    const service = createMusicService(token);
+    expect(service.getSignInState()).toBe('signed-out');
+    await expect(service.signIn()).rejects.toMatchObject({
+      failure: { kind: 'token-expired' },
+    });
+  },
+);

@@ -1,18 +1,41 @@
 import type { Page, Route } from '@playwright/test';
 
 /** JSON to reply with, or an HTTP status for Apple refusing. */
-type Reply = object | number;
+type Reply = object | number | 'offline';
+
+/** The parts of an album, song or playlist that tests change. */
+export interface Resource {
+  id: string;
+  type: string;
+  attributes: {
+    name: string;
+    artistName?: string;
+    albumName?: string;
+    trackNumber?: number;
+  };
+}
 
 /** Statuses to answer requests with. Anything else is answered normally. */
 export interface MockApple {
   /** For each personal request, such as reading her playlists. */
   personalStatus: number;
   catalogStatus: number;
-  /** Of the three songs in the catalogue, the ones Apple won't play. */
+  /** Of the three songs on Real Album, the ones Apple won't play. */
   unplayable: number[];
+  /** The words of each search. */
+  searches: string[];
   /**
-   * Answers a request about her library, which is otherwise empty. `path`
-   * includes the query.
+   * Replaces the usual reply to any request except saving. Return undefined to
+   * leave it alone, or a promise to hold it back.
+   */
+  override?:
+    | ((url: URL) => Reply | undefined | Promise<Reply | undefined>)
+    | undefined;
+  /** Attributes to change on everything in the usual replies. */
+  edit?: (resource: Resource) => Partial<Resource['attributes']>;
+  /**
+   * Answers a request about her library, in place of the usual three
+   * playlists. `path` includes the query.
    */
   respond?: (path: string) => Reply | Promise<Reply>;
   /** What she does in Apple's sign-in window, unless the browser blocks it. */
@@ -24,37 +47,188 @@ export interface MockApple {
   created: { name: string; songIds: string[] }[];
 }
 
-const song = (index: number, isPlayable: boolean) => ({
-  id: `90${index}`,
-  type: 'songs',
-  attributes: {
-    name: `Real Song ${index}`,
-    artistName: 'The Subscribers',
-    albumName: 'Real Album',
-    discNumber: 1,
-    trackNumber: index,
-    ...(isPlayable && { playParams: { id: `90${index}`, kind: 'song' } }),
+/** Invented music. Song 2 on album 3 has the ID 302. */
+const albums = [
+  { id: 1, title: 'Harbour Lights', artist: 'The Paper Kites Club', songs: 8 },
+  { id: 2, title: 'Kitchen Disco', artist: 'Marla Quinn', songs: 7 },
+  { id: 3, title: 'Night Bus', artist: 'Oslo Parade', songs: 6 },
+  {
+    id: 4,
+    title: 'Wildflower Motorway',
+    artist: 'June & the Lanterns',
+    songs: 7,
   },
-});
-const album = {
-  id: '900',
-  type: 'albums',
-  attributes: {
-    name: 'Real Album',
-    artistName: 'The Subscribers',
-    trackCount: 3,
+  {
+    id: 5,
+    title: 'The Best of June & the Lanterns',
+    artist: 'June & the Lanterns',
+    songs: 3,
   },
+];
+type MockAlbum = (typeof albums)[number];
+
+/** Found only by searching for "real". */
+const realAlbum: MockAlbum = {
+  id: 900,
+  title: 'Real Album',
+  artist: 'The Subscribers',
+  songs: 3,
+};
+/** Her playlists have songs from this one. No search finds it. */
+const postcards: MockAlbum = {
+  id: 7,
+  title: 'Postcards',
+  artist: 'The Paper Kites Club',
+  songs: 10,
+};
+const playlists = [
+  { id: 'p.motorway', name: 'Motorway Singalong', songs: 10 },
+  { id: 'p.kitchen', name: 'Kitchen Disco', songs: 9 },
+  // And one that can't be used.
+  { id: 'p.quiet', name: 'Quiet Sunday', songs: 7 },
+];
+const june = {
+  id: '40',
+  type: 'artists',
+  attributes: { name: 'June & the Lanterns' },
 };
 
-function usualReply({ pathname }: URL, unplayable: number[]): object {
-  const songs = {
-    data: [1, 2, 3].map((index) => song(index, !unplayable.includes(index))),
+const albumItem = ({ id, title, artist, songs }: MockAlbum) => ({
+  id: String(id),
+  type: 'albums',
+  attributes: {
+    name: title,
+    artistName: artist,
+    trackCount: songs,
+    // Missing from one, as Apple may leave it out.
+    ...(id !== realAlbum.id && {
+      releaseDate: `${2015 + (id % 1000)}-05-21`,
+    }),
+  },
+});
+
+function songItems(album: MockAlbum) {
+  return Array.from({ length: album.songs }, (_, index) => {
+    const id = String(album.id * 100 + index + 1);
+    return {
+      id,
+      type: 'songs',
+      attributes: {
+        name: `${album.title} ${index + 1}`,
+        artistName: album.artist,
+        albumName: album.title,
+        discNumber: 1,
+        trackNumber: index + 1,
+        url: `https://music.apple.com/gb/album/x/${album.id}?i=${id}`,
+        playParams: { id, kind: 'song' },
+      },
+    };
+  });
+}
+
+const realSongs = (unplayable: number[]) =>
+  [1, 2, 3].map((index) => ({
+    id: `90${index}`,
+    type: 'songs',
+    // No link, so no album ID, as Apple may leave it out.
+    attributes: {
+      name: `Real Song ${index}`,
+      artistName: realAlbum.artist,
+      albumName: realAlbum.title,
+      discNumber: 1,
+      trackNumber: index,
+      ...(!unplayable.includes(index) && {
+        playParams: { id: `90${index}`, kind: 'song' },
+      }),
+    },
+  }));
+
+/** In her library, songs have other IDs, and lead to the catalogue's. */
+function playlistTracks(id: string | undefined) {
+  const playlist = playlists.find((candidate) => candidate.id === id);
+  const tracks = songItems(postcards)
+    .slice(0, playlist?.songs)
+    .map((song) => ({
+      id: `i.${song.id}`,
+      type: 'library-songs',
+      attributes: song.attributes,
+      relationships: { catalog: { data: [song] } },
+    }));
+  const video = {
+    id: 'i.video',
+    type: 'library-music-videos',
+    attributes: { name: 'Rainy Window', artistName: 'The Made-Up Band' },
   };
-  if (pathname.endsWith('/search')) {
-    return { results: { albums: { data: [album] }, songs } };
+  return playlist?.name === 'Quiet Sunday' ? [...tracks, video] : tracks;
+}
+
+/** A reply listing enough albums by one artist to scroll through. */
+export const manyAlbums = () => ({
+  data: Array.from({ length: 60 }, (_, index) =>
+    albumItem({
+      id: 1000 + index,
+      title: `Album ${index + 1}`,
+      artist: june.attributes.name,
+      songs: 5,
+    }),
+  ),
+});
+
+function search(term: string, unplayable: number[]) {
+  if (term.startsWith('lantrens')) return {};
+  if (term.startsWith('real')) {
+    return {
+      albums: { data: [albumItem(realAlbum)] },
+      songs: { data: realSongs(unplayable) },
+    };
   }
-  if (pathname.endsWith('/tracks')) return songs;
-  return { data: [] };
+  const songs = albums.flatMap(songItems).slice(0, 25); // As many as we ask for.
+  for (const { attributes } of songs) {
+    if (term !== 'lanterns') attributes.name += ` (${term})`;
+  }
+  return {
+    artists: { data: [june] },
+    albums: { data: albums.map(albumItem) },
+    songs: { data: songs },
+  };
+}
+
+function usualReply(url: URL, unplayable: number[]): object {
+  const [, kind, id, part] =
+    /\/(albums|artists|playlists)(?:\/([^/]+)(?:\/(\w+))?)?$/.exec(
+      url.pathname,
+    ) ?? [];
+  if (url.pathname.endsWith('/search')) {
+    return { results: search(url.searchParams.get('term') ?? '', unplayable) };
+  }
+  if (kind === 'playlists') {
+    if (part === 'tracks') return { data: playlistTracks(id) };
+    return {
+      data: playlists.map(({ id, name }) => ({
+        id,
+        type: 'library-playlists',
+        attributes: { name },
+      })),
+    };
+  }
+  if (kind === 'artists') {
+    const { name } = june.attributes;
+    return {
+      data: albums.filter(({ artist }) => artist === name).map(albumItem),
+    };
+  }
+  if (id === String(realAlbum.id)) return { data: realSongs(unplayable) };
+  const album = albums.find((candidate) => String(candidate.id) === id);
+  return { data: album ? songItems(album) : [] };
+}
+
+/** Applies `edit` to every album, song and playlist in a reply. */
+function editAll(reply: unknown, edit: NonNullable<MockApple['edit']>): object {
+  return JSON.parse(JSON.stringify(reply), (_key, value) =>
+    value?.attributes
+      ? { ...value, attributes: { ...value.attributes, ...edit(value) } }
+      : value,
+  );
 }
 
 /** Stands in for Apple's script and API. */
@@ -63,6 +237,7 @@ export async function mockApple(page: Page): Promise<MockApple> {
     personalStatus: 200,
     catalogStatus: 200,
     unplayable: [],
+    searches: [],
     signInWindow: 'accept',
     signOutWorks: true,
     createStatus: 201,
@@ -87,20 +262,31 @@ export async function mockApple(page: Page): Promise<MockApple> {
   await page.route('https://api.music.apple.com/**', async (route) => {
     const url = new URL(route.request().url());
     if (route.request().method() === 'POST') return create(route, mock);
-    const isPersonal = url.pathname.startsWith('/v1/me/');
-    let status = isPersonal ? mock.personalStatus : mock.catalogStatus;
-    let json = usualReply(url, mock.unplayable);
-    if (isPersonal && status === 200 && mock.respond) {
-      const reply = await mock.respond(url.pathname + url.search);
-      if (typeof reply === 'number') status = reply;
-      else json = reply;
+    if (url.pathname.endsWith('/search')) {
+      mock.searches.push(url.searchParams.get('term') ?? '');
     }
+    const reply = await findReply(url, mock);
+    if (reply === 'offline') return route.abort('internetdisconnected');
+    const [status, json] =
+      typeof reply === 'number' ? [reply, {}] : [200, reply];
     const headers = { 'access-control-allow-origin': '*' };
     await route.fulfill({ status, headers, json }).catch(() => {
       // The request may have been aborted meanwhile.
     });
   });
   return mock;
+}
+
+async function findReply(url: URL, mock: MockApple): Promise<Reply> {
+  const isPersonal = url.pathname.startsWith('/v1/me/');
+  const status = isPersonal ? mock.personalStatus : mock.catalogStatus;
+  if (status !== 200) return status;
+  const replaced = await mock.override?.(url);
+  if (replaced !== undefined) return replaced;
+  if (isPersonal && mock.respond)
+    return mock.respond(url.pathname + url.search);
+  const usual = usualReply(url, mock.unplayable);
+  return mock.edit ? editAll(usual, mock.edit) : usual;
 }
 
 function create(route: Route, mock: MockApple) {
@@ -116,6 +302,19 @@ function create(route: Route, mock: MockApple) {
     headers: { 'access-control-allow-origin': '*' },
     json: { data: [{ id: `p.${mock.created.length}` }] },
   });
+}
+
+/** Holds back the reply to a save until the returned function is called. */
+export async function holdSave(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('https://api.music.apple.com/v1/me/**', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.fallback();
+  });
+  return release;
 }
 
 /** Skips signing in, as for someone who did so on an earlier visit. */
@@ -141,9 +340,22 @@ function mockMusicKit() {
         >;
       }
     ).readMockApple();
+  // The browser may block storage, and then a sign-in lasts until a reload.
+  let isSignedIn = false;
+  const remember = (next: boolean) => {
+    isSignedIn = next;
+    try {
+      if (next) localStorage.setItem(KEY, 'signed in');
+      else localStorage.removeItem(KEY);
+    } catch {}
+  };
   const instance = {
     get isAuthorized() {
-      return localStorage.getItem(KEY) !== null;
+      try {
+        return localStorage.getItem(KEY) !== null;
+      } catch {
+        return isSignedIn;
+      }
     },
     async authorize() {
       if (instance.isAuthorized) return;
@@ -158,13 +370,13 @@ function mockMusicKit() {
         tell(0);
         throw new Error('Unauthorized');
       }
-      localStorage.setItem(KEY, 'signed in');
+      remember(true);
       tell(3);
     },
     async unauthorize() {
       const { signOutWorks } = await readMock();
       if (!signOutWorks) throw new TypeError('Failed to fetch');
-      localStorage.removeItem(KEY);
+      remember(false);
       tell(0);
     },
     addEventListener(_name: string, listener: Listener) {

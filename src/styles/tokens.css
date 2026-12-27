@@ -20,8 +20,6 @@
   /* Status */
   --color-danger: #a8261c;
   --color-danger-soft: #fce9e6;
-  --color-notice: #ffc53d;
-  --color-on-notice: #12201f;
   /* Toast */
   --color-toast: #12201f;
   --color-on-toast: #ffffff;
@@ -92,8 +90,6 @@
     --color-accent-soft: #143b3a;
     --color-danger: #ff9e93;
     --color-danger-soft: #3b1a17;
-    --color-notice: #ffc53d;
-    --color-on-notice: #12201f;
     --color-toast: #edf4f3;
     --color-on-toast: #12201f;
     --color-toast-action: #00595d;

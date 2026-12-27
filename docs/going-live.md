@@ -7,7 +7,7 @@ How to put Playlister on the web for free, and connect it to Apple Music. You do
 | [1. Get a key from Apple](#1-get-a-key-from-apple) | The three things Apple Music needs | 99 USD a year, or your local price |
 | [2. Publish the site](#2-publish-the-site) | The site online, with real sign-in and saving | Nothing more |
 
-Read [Keeping it running](#keeping-it-running) once you finish. To try the app before paying for anything, run the demo on your own computer: see the [README](../README.md).
+Read [Keeping it running](#keeping-it-running) once you finish.
 
 ## How it works
 
@@ -128,7 +128,13 @@ If you miss every email, you still have nearly six months from the last run to d
 
 A token only works at the address it was made for, so your own computer needs its own. Finish part 1 first.
 
-1. In the project folder, run this with your own file, key ID and team ID:
+1. If you haven't yet, install what the app needs. If `npm` or `node` isn't found, here or below, put `mise exec --` in front of it.
+
+   ```sh
+   npm ci
+   ```
+
+2. In the project folder, run this with your own file, key ID and team ID:
 
    ```sh
    token=$(
@@ -140,15 +146,13 @@ A token only works at the address it was made for, so your own computer needs it
    ) && echo "VITE_APPLE_MUSIC_TOKEN=$token" > .env.local
    ```
 
-   If `node` isn't found, use `mise exec -- node scripts/apple-token.ts` for the last line inside the brackets.
-
-2. Start the app on exactly that address, then open <http://localhost:5173>:
+3. Start the app on exactly that address, then open <http://localhost:5173>:
 
    ```sh
    npm run dev -- --strictPort
    ```
 
-Git ignores `.env.local`, so it won't be published. Delete it to go back to demo mode. Run step 1 again if the token runs out.
+Git ignores `.env.local`, so it won't be published. Without it, the app opens on Welcome and says signing in isn't switched on. Run step 2 again if the token runs out.
 
 ## If something goes wrong
 
@@ -158,8 +162,7 @@ Git ignores `.env.local`, so it won't be published. Delete it to go back to demo
 | It says `APPLE_MUSIC_ORIGIN` is wrong | Your site has a custom domain without HTTPS. Turn on **Enforce HTTPS** in **Settings**, **Pages** |
 | It says the key ID or team ID is missing, but you added it | It is saved as a secret. Delete it there, and add it under Variables |
 | "The token was signed but did not reach this job", or the `apple-token` artifact is missing | Run **Deploy** again. If it still fails, the workflow needs fixing |
-| "No Apple settings found, so nothing was published" | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again |
-| The site is a demo | `PUBLISH_DEMO` is on and the Apple settings are missing, or were added after the last run. Add them, delete `PUBLISH_DEMO`, then run **Deploy** again |
+| It says all three Apple settings are missing | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again. Nothing is published until you do |
 | Sign-in worked before and has stopped for everyone | Check that **Deploy** is enabled and has run lately, then that your Apple membership hasn't ended |
 | Sign-in stopped after you changed the site's address | Run **Deploy** again, so the token is made for the new address |
 
@@ -167,12 +170,3 @@ Git ignores `.env.local`, so it won't be published. Delete it to go back to demo
 
 - **If someone could have seen it,** such as in a log, an email or a chat, revoke it on Apple's **Keys** page straight away. That stops every token it ever signed, so nobody can sign in until you finish the next step.
 - **Then replace it.** Create a new key for the same Media ID, put it and its key ID in GitHub, and run **Deploy**.
-
-## Publishing the demo
-
-Without the Apple settings, **Deploy** fails and publishes nothing. That is deliberate:
-
-- The demo uses Apple's iTunes Search API, and [Apple's terms](https://performance-partners.apple.com/search-api) allow album art and previews only for promoting its store. The demo uses neither, but the terms don't say whether song and album details count too. Check them before making the demo public. Running it on your own computer isn't the concern.
-- If the settings ever go missing, you get an email instead of a site that quietly stops working.
-
-Whether to publish it is your decision, tracked in Kando task #7eb. If you decide to, add a repository variable called `PUBLISH_DEMO` with the value `true`, make sure the three Apple settings are gone, and run **Deploy**. Delete `PUBLISH_DEMO` when you add the Apple settings, or losing them later would put the demo back without a warning.

@@ -1,7 +1,6 @@
 import { type MusicFailure, MusicServiceError } from './errors.ts';
 import type {
   ListOptions,
-  MusicMode,
   MusicService,
   RequestOptions,
   SignInState,
@@ -16,7 +15,6 @@ import type {
 } from './types.ts';
 
 export interface FakeMusicData {
-  mode?: MusicMode;
   signInState?: SignInState;
   artists?: Artist[];
   /** Belong to the artist whose name matches. */
@@ -42,7 +40,7 @@ export function makeSong(overrides: Partial<Song> = {}): Song {
 export function createFakeMusicService(
   data: FakeMusicData = {},
 ): FakeMusicService {
-  const { mode = 'demo', artists = [], albums = [], songs = [] } = data;
+  const { artists = [], albums = [], songs = [] } = data;
   const playlists = [...(data.playlists ?? [])];
   const created: NewPlaylist[] = [];
   const listeners = new Set<() => void>();
@@ -81,7 +79,6 @@ export function createFakeMusicService(
   }
 
   return {
-    mode,
     created,
     failNext(failure) {
       nextFailure = failure;
@@ -100,7 +97,7 @@ export function createFakeMusicService(
     },
     async signOut() {
       begin();
-      if (mode === 'apple') setSignInState('signed-out');
+      setSignInState('signed-out');
     },
 
     async search(term, options) {
@@ -154,7 +151,7 @@ export function createFakeMusicService(
         name: newPlaylist.name,
       };
       playlists.push({ playlist, songs: copy.songs, unavailable: [] });
-      return { ...playlist, simulated: mode === 'demo' };
+      return playlist;
     },
   };
 }

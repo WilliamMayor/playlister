@@ -1,13 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
-import { type MockItunes, mockItunes, usualReply } from './mockItunes.ts';
-import { startInDemo } from './startInDemo.ts';
+import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 
-let itunes: MockItunes;
+let apple: MockApple;
 
 test.beforeEach(async ({ page }) => {
-  itunes = await mockItunes(page);
-  await startInDemo(page);
+  apple = await mockApple(page);
+  await startSignedIn(page);
 });
 
 const button = (page: Page, name: string) =>
@@ -34,19 +33,13 @@ async function pickTwoAlbums(page: Page) {
   await expect(heading(page)).toHaveText('Here’s your mix');
 }
 
-/** What Saved shows only as colours. Stored data has the order itself. */
-const lastSave = (page: Page) =>
-  page.evaluate(
-    () => JSON.parse(localStorage['playlister:mix:demo'] ?? '{}').lastSave,
-  );
-
 /**
- * Changes what the browser has stored, then reloads. The demo's saves always
- * work, so this is how to see what is kept after one that didn't.
+ * Changes what the browser has stored, then reloads. Quicker than making a long
+ * save fail part of the way through.
  */
 async function reopenWith(page: Page, changes: object) {
   await page.evaluate((extra) => {
-    const key = 'playlister:mix:demo';
+    const key = 'playlister:mix:apple';
     const stored = JSON.parse(localStorage[key]);
     localStorage[key] = JSON.stringify({ ...stored, ...extra });
   }, changes);
@@ -76,21 +69,17 @@ test('the whole journey, from a search to a saved playlist', async ({
   await expect(nameBox(page)).toHaveValue('For the car');
 
   await button(page, 'Save playlist').click();
-  await expect(heading(page)).toHaveText('That’s the end of the demo');
+  await expect(heading(page)).toHaveText('“For the car” is saved');
   await expect(heading(page)).toBeFocused();
-  await expect(page).toHaveTitle('End of the demo – Playlister');
-  await expect(
-    page.getByRole('heading', { name: 'Nothing was saved to Apple Music' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('main').getByText('“For the car” would now be'),
-  ).toBeVisible();
-  await expect(page.getByText('keep shuffle off')).toBeVisible();
-  await expect(page.getByText('remove old ones')).toBeVisible();
-  const saved = await lastSave(page);
-  expect(saved.songs.map(({ title }: { title: string }) => title)).toEqual(
-    second,
+  await expect(page).toHaveTitle('Saved – Playlister');
+  await expect(page.getByText('15 songs on Apple Music')).toBeVisible();
+  await expect(page.getByText('Make sure shuffle is off')).toBeVisible();
+  await expect(page.getByText('Clear out old ones')).toBeVisible();
+  // "Kitchen Disco 7" has the ID 207.
+  const songIds = second.map((title) =>
+    title.replace('Harbour Lights ', '10').replace('Kitchen Disco ', '20'),
   );
+  expect(apple.created).toEqual([{ name: 'For the car', songIds }]);
 
   await page.goBack();
   await expect(nameBox(page)).toHaveValue('For the car 2');
@@ -101,14 +90,15 @@ test('double-clicking Save makes one playlist', async ({ page }) => {
   await pickTwoAlbums(page);
   const before = await page.evaluate(() => history.length);
   await button(page, 'Save playlist').dblclick();
-  await expect(heading(page)).toHaveText('That’s the end of the demo');
+  await expect(heading(page)).toContainText('is saved');
   expect(await page.evaluate(() => history.length)).toBe(before + 1);
+  expect(apple.created).toHaveLength(1);
   await page.goBack();
   // A second playlist would have used up "2".
   await expect(nameBox(page)).toHaveValue(/ shuffle 2$/);
 });
 
-test('the second click of a slower double-click does not leave the demo', async ({
+test('the second click of a slower double-click does not press anything on Saved', async ({
   page,
 }) => {
   // Where the last screen's buttons take the place of Save.
@@ -116,13 +106,13 @@ test('the second click of a slower double-click does not leave the demo', async 
   await pickTwoAlbums(page);
   const box = await button(page, 'Save playlist').boundingBox();
   if (!box) throw new Error('Save is not on screen.');
-  // Inside Save, and over "Leave demo" once the screen changes.
+  // Inside Save, and over whatever is there once the screen changes.
   for (const across of [0.2, 0.8]) {
     const at = [box.x + box.width * across, box.y + box.height / 2] as const;
     await page.mouse.click(...at);
     await page.waitForTimeout(150);
     await page.mouse.click(...at);
-    await expect(heading(page)).toHaveText('That’s the end of the demo');
+    await expect(heading(page)).toContainText('is saved');
     await page.waitForTimeout(150);
     await expect(page).toHaveURL(/#saved$/);
     await page.goBack();
@@ -148,12 +138,8 @@ test('a reload and Back keep the order, and a Shuffle button does not', async ({
 });
 
 test('repeats left out are listed', async ({ page }) => {
-  itunes.override = (url) =>
-    usualReply(url).map((item) =>
-      'trackId' in item && item.trackId === 401
-        ? { ...item, trackName: 'The Best of June & the Lanterns 1' }
-        : item,
-    );
+  apple.edit = ({ id }) =>
+    id === '401' ? { name: 'The Best of June & the Lanterns 1' } : {};
   await search(page);
   await button(page, 'Add all 7 songs on Wildflower Motorway').click();
   await button(page, 'Show all albums').click();
@@ -205,9 +191,9 @@ test('an album still loading is not in the mix until she shuffles again', async 
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  itunes.override = (url) =>
-    url.searchParams.get('id') === '3'
-      ? held.then(() => usualReply(url))
+  apple.override = (url) =>
+    url.pathname.endsWith('/albums/3/tracks')
+      ? held.then(() => undefined)
       : undefined;
   await button(page, 'Add all 8 songs on Harbour Lights').click();
   await button(page, 'Add all 6 songs on Night Bus').click();
@@ -239,25 +225,13 @@ test('Saved offers another shuffle only while she has picks', async ({
 }) => {
   await pickTwoAlbums(page);
   await button(page, 'Save playlist').click();
-  await expect(heading(page)).toHaveText('That’s the end of the demo');
-  const save = await lastSave(page);
-  await reopenWith(page, { lastSave: { ...save, simulated: false } });
+  await expect(heading(page)).toContainText('is saved');
   await expect(button(page, 'Shuffle these again')).toBeVisible();
   await page.goto('./#search');
   await button(page, 'Clear all').click();
   await page.goBack();
   await expect(heading(page)).toContainText('is saved');
   await expect(button(page, 'Shuffle these again')).toHaveCount(0);
-});
-
-test('the demo can be left from its last screen', async ({ page }) => {
-  await pickTwoAlbums(page);
-  await button(page, 'Save playlist').click();
-  await page
-    .getByRole('main')
-    .getByRole('button', { name: 'Leave demo' })
-    .click();
-  await expect(page).toHaveTitle('Welcome – Playlister');
 });
 
 test('with nothing to show, Shuffle and Saved go to Find', async ({ page }) => {
@@ -274,7 +248,7 @@ test('a save cut short is mentioned on every screen until dismissed', async ({
 }) => {
   await pickTwoAlbums(page);
   await page.evaluate(() => {
-    localStorage['playlister:saving:demo'] = '27 Dec shuffle';
+    localStorage['playlister:saving:apple'] = '27 Dec shuffle';
   });
   await page.reload();
   const message = page.getByRole('alert').filter({
@@ -312,7 +286,7 @@ test('part of a save is explained, and saving again clears it', async ({
   await expect(page.getByRole('alert').getByRole('button')).toHaveCount(0);
   expect(await order(page)).toEqual(before);
   await button(page, 'Save playlist').click();
-  await expect(heading(page)).toHaveText('That’s the end of the demo');
+  await expect(heading(page)).toContainText('is saved');
   await page.goBack();
   await expect(heading(page)).toHaveText('Here’s your mix');
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -365,22 +339,14 @@ test.describe('accessibility', () => {
         await checkAccessibility(page);
         await nameBox(page).fill('L'.repeat(80));
         await button(page, 'Save playlist').click();
-        await expect(heading(page)).toHaveText('That’s the end of the demo');
-        await checkAccessibility(page);
-
-        const { lastSave } = await page.evaluate(() =>
-          JSON.parse(localStorage['playlister:mix:demo']),
-        );
-        await reopenWith(page, {
-          failure: partial,
-          lastSave: { ...lastSave, simulated: false },
-        });
         await expect(heading(page)).toContainText('is saved');
         await expect(page).toHaveTitle('Saved – Playlister');
         await expect(page.getByText('Make sure shuffle is off')).toBeVisible();
         await expect(page.getByText('Clear out old ones')).toBeVisible();
         await checkAccessibility(page);
         await page.goBack();
+        await expect(heading(page)).toHaveText('Here’s your mix');
+        await reopenWith(page, { failure: partial });
         await expect(page.getByRole('alert')).toBeVisible();
         await checkAccessibility(page);
       });
@@ -397,7 +363,7 @@ test.describe('accessibility', () => {
       await expect.poll(() => order(page)).not.toEqual(before);
       await tabTo(page, button(page, 'Save playlist'));
       await page.keyboard.press('Enter');
-      await expect(heading(page)).toHaveText('That’s the end of the demo');
+      await expect(heading(page)).toContainText('is saved');
       await tabTo(page, button(page, 'Start a new mix'));
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/#search$/);
