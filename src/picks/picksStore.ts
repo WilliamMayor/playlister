@@ -41,9 +41,11 @@ export type PlaylistAdd = { playlist: Playlist } & (
   | { state: 'failed'; failure: MusicFailure }
   | {
       state: 'added';
-      /** These three account for every song on the playlist. */
+      /** These four account for every song on the playlist. */
       added: number;
       alreadyPicked: number;
+      /** Songs on the playlist more than once, not counting the first time. */
+      repeats: number;
       unavailable: readonly UnavailableSong[];
     }
 );
@@ -228,11 +230,13 @@ export function createPicksStore(
     const { id, name } = playlist;
     const next = addSongs(picks, songs, { id, name });
     const added = next.items.length - picks.items.length;
+    const repeats = songs.length - new Set(songs.map((song) => song.id)).size;
     const playlistAdd: PlaylistAdd = {
       state: 'added',
       playlist,
       added,
-      alreadyPicked: songs.length - added,
+      alreadyPicked: songs.length - repeats - added,
+      repeats,
       unavailable,
     };
     if (added === 0) {
@@ -285,9 +289,12 @@ export function createPicksStore(
       change({ ...picks, items: [] }, `Cleared ${cleared}`);
     },
     undo() {
-      const { picks, notice } = store.get();
+      const { picks, notice, playlistAdd } = store.get();
       if (!notice?.undo) return;
-      if (notice === playlistNotice) update({ playlistAdd: undefined });
+      // Another playlist may be loading by now, or have failed.
+      if (notice === playlistNotice && playlistAdd?.state === 'added') {
+        update({ playlistAdd: undefined });
+      }
       const undone = { ...picks, items: notice.undo };
       setPicks(undone, { notice: { text: 'Put back' } });
     },

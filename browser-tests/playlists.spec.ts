@@ -196,6 +196,32 @@ test.describe('on Apple Music', () => {
     await expect(panel(page).getByText('Nothing picked yet.')).toBeVisible();
   });
 
+  test('undoing one playlist while the next is loading', async ({ page }) => {
+    await page.goto('./#playlists');
+    await button(page, 'Add List 1').click();
+    await expect(heading(page, 'Added 450 songs from “List 1”')).toBeVisible();
+    apple.respond = slowLibrary;
+    await button(page, 'Add List 2').click();
+    await releaseNext();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await button(page, 'Undo').click();
+    await expect(panel(page).getByText('Nothing picked yet.')).toBeVisible();
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await button(page, 'Stop adding List 2').click();
+    await expect(page.getByRole('progressbar')).toBeHidden();
+  });
+
+  test('signed out while adding, then signing in again', async ({ page }) => {
+    await page.goto('./#playlists');
+    await expect(button(page, 'Add List 1')).toBeVisible();
+    apple.respond = (path) => (path.includes('/tracks') ? 403 : library(path));
+    await button(page, 'Add List 1').click();
+    await expect(heading(page, 'Please sign in again')).toHaveCount(1);
+    apple.respond = library;
+    await button(page, 'Sign in to Apple Music').click();
+    await expect(heading(page, 'Added 450 songs from “List 1”')).toBeVisible();
+  });
+
   test('no playlists', async ({ page }) => {
     apple.respond = () => ({ data: [] });
     await page.goto('./#playlists');

@@ -307,6 +307,7 @@ describe('adding a playlist', () => {
       playlist: roadTrip,
       added: 5,
       alreadyPicked: 0,
+      repeats: 0,
       unavailable: [],
     });
     expect(store.get().notice?.text).toBe('Added “Road trip”');
@@ -317,13 +318,14 @@ describe('adding a playlist', () => {
     const [first, second, third] = harbourSongs as [Song, Song, Song];
     store.addSong(second);
     const gone = { title: 'Gone' };
-    // One is picked already, and one is on the playlist twice.
-    start().reply([first, second, third, third], [gone]);
+    // One is picked already, and both it and another are there twice.
+    start().reply([first, second, second, third, third], [gone]);
     await settle();
     expect(ids()).toEqual(['harbour2', 'harbour1', 'harbour3']);
     expect(adding()).toMatchObject({
       added: 2,
-      alreadyPicked: 2,
+      alreadyPicked: 1,
+      repeats: 2,
       unavailable: [gone],
     });
   });
@@ -367,6 +369,29 @@ describe('adding a playlist', () => {
     app.store.addPlaylist({ id: 'other', name: 'Other' });
     expect(app.playlistCalls).toHaveLength(1);
     expect(adding()?.playlist).toBe(roadTrip);
+  });
+
+  test('undoing one playlist leaves the next one loading', async () => {
+    start().reply(harbourSongs);
+    await settle();
+    const next = start();
+    next.progress(1, 2);
+    app.store.undo();
+    expect(app.ids()).toEqual([]);
+    expect(adding()).toMatchObject({ state: 'adding', loaded: 1 });
+    expect(next.signal?.aborted).toBe(false);
+    next.reply(nightSongs);
+    await settle();
+    expect(app.ids()).toEqual(['night1', 'night2']);
+  });
+
+  test('undoing one playlist keeps the failure of the next', async () => {
+    start().reply(harbourSongs);
+    await settle();
+    start().fail(new MusicServiceError({ kind: 'offline' }));
+    await settle();
+    app.store.undo();
+    expect(adding()?.state).toBe('failed');
   });
 
   test('a failure adds nothing, and can be tried again', async () => {

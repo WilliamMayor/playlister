@@ -2,12 +2,18 @@ import { expect, test } from 'vitest';
 import { playlistAddedWords } from './playlistWords.ts';
 
 const playlist = { id: 'road', name: 'Road trip' };
-const words = (added: number, alreadyPicked: number, unavailable: number) =>
+const words = (
+  added: number,
+  alreadyPicked: number,
+  unavailable: number,
+  repeats = 0,
+) =>
   playlistAddedWords({
     state: 'added',
     playlist,
     added,
     alreadyPicked,
+    repeats,
     unavailable: Array(unavailable).fill({ title: 'Gone' }),
   });
 
@@ -25,6 +31,13 @@ test('leaves out what is zero, and counts one properly', () => {
   });
   expect(words(5, 1, 1).body).toBe(
     '1 was already in your picks. 1 can’t be used because it’s no longer on Apple Music:',
+  );
+});
+
+test('tells repeats on the playlist from songs already picked', () => {
+  expect(words(1, 0, 0, 1).body).toBe('1 repeat was left out.');
+  expect(words(5, 2, 0, 3).body).toBe(
+    '2 were already in your picks. 3 repeats were left out.',
   );
 });
 

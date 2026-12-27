@@ -8,7 +8,7 @@ export function playlistAddedWords(result: Added): {
   title: string;
   body: string;
 } {
-  const { added, alreadyPicked, unavailable } = result;
+  const { added, alreadyPicked, repeats, unavailable } = result;
   const { name } = result.playlist;
   if (added + alreadyPicked + unavailable.length === 0) {
     return { title: 'Nothing to add', body: `“${name}” has no songs in it.` };
@@ -19,6 +19,10 @@ export function playlistAddedWords(result: Added): {
     body.push(
       `${alreadyPicked.toLocaleString('en-GB')} ${were} already in your picks.`,
     );
+  }
+  if (repeats > 0) {
+    const were = repeats === 1 ? 'was' : 'were';
+    body.push(`${count(repeats, 'repeat')} ${were} left out.`);
   }
   if (unavailable.length > 0) {
     const they = unavailable.length === 1 ? 'it’s' : 'they’re';
