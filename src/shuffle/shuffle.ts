@@ -51,8 +51,9 @@ export interface ShuffledSongs extends DistinctSongs {
   /** Those turned off, which aren't in `songs`. In the order given. */
   off: Song[];
   /**
-   * The songs that count as one album, in the order given, with any that are off. Use these instead of
-   * grouping the result again: groups depend on the order songs come in.
+   * The songs that count as one album, in the order given, with any that are
+   * off. Use these instead of grouping the result again: groups depend on the
+   * order songs come in.
    */
   albums: AlbumGroup[];
 }
