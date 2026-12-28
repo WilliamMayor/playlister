@@ -7,7 +7,9 @@ There are two ways to shuffle, and the app remembers which one you choose:
 - **Spread out**, the default, keeps songs from the same album or artist apart where it can.
 - **Completely random** is pure chance, so songs from the same album or artist can play in a row.
 
-It runs entirely in the browser. It makes playlists and doesn't play music.
+Press a song in the mix to hear it, and the rest follow in the order shown. So you can try an order, shuffle again if you don't like it, and save only the ones you want. On an iPhone or iPad, music may stop when it's locked or you switch app. To listen then, or in the car, save the playlist and play it in the Music app.
+
+It runs entirely in the browser.
 
 Not affiliated with or endorsed by Apple.
 
@@ -26,6 +28,8 @@ You need an Apple Music subscription, and an Apple developer token, which takes 
 Without a token the app still opens, but only on its Welcome page, where nobody can sign in. The checks below need no token.
 
 ![Picking albums on a phone](docs/screenshots/phone-light-results-picked.png)
+
+![Playing a song from the mix on a phone](docs/screenshots/phone-light-playing.png)
 
 More pictures are in [docs/screenshots](docs/screenshots). The music in them is invented.
 
