@@ -106,6 +106,20 @@ function Shell() {
       <Toast />
       <Announcer />
       <footer className="foot stack stack--1">
+        <div className="foot__report">
+          <a
+            href="https://github.com/WilliamMayor/playlister/issues/new?template=problem.yml"
+            target="_blank"
+            rel="noreferrer"
+            aria-describedby="report-hint"
+          >
+            Report a problem
+          </a>
+          <p id="report-hint">
+            Opens GitHub in a new tab. You need a GitHub account, and anyone can
+            read what you write.
+          </p>
+        </div>
         <p>
           Playlister is an independent website for Apple Music subscribers. It
           is not affiliated with, authorised, sponsored or otherwise approved by

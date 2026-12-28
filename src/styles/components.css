@@ -256,6 +256,16 @@ main {
 .foot p {
   max-width: 70ch;
 }
+.foot__report {
+  margin-bottom: var(--space-4);
+}
+.foot__report a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-bottom: var(--space-1); /* keeps the focus ring off the words below */
+  font-size: var(--text-sm);
+}
 .has-tray .foot {
   padding-bottom: 7rem;
 }

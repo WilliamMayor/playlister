@@ -1,0 +1,25 @@
+# The app's footer links here by this file's name.
+name: Report a problem
+description: Something in Playlister went wrong or didn’t make sense.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        **Anyone can read what you write here.** Please leave out anything
+        private, such as your email address, and check that screenshots don’t
+        show it.
+  - type: textarea
+    id: what-went-wrong
+    attributes:
+      label: What went wrong?
+      description: >-
+        What were you doing, what happened, and what did you expect? If you saw
+        a message, copy it here.
+    validations:
+      required: true
+  - type: input
+    id: using
+    attributes:
+      label: What are you using?
+      placeholder: For example, Safari on an iPhone
