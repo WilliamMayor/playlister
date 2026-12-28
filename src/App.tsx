@@ -109,6 +109,20 @@ function Shell() {
       <Toast />
       <Announcer />
       <footer className="foot stack stack--1">
+        <div className="foot__report">
+          <a
+            href="https://docs.google.com/forms/d/e/1FAIpQLSeFTKOxH8JAARE-lJ-uoZYBdiYCL1iasiU8gLunAe6QvQvYQw/viewform"
+            target="_blank"
+            rel="noreferrer"
+            aria-describedby="report-hint"
+          >
+            Report a problem
+          </a>
+          <p id="report-hint">
+            Opens a Google form in a new tab. You don’t need an account, and
+            your answers aren’t public.
+          </p>
+        </div>
         <p>
           Playlister is an independent website for Apple Music subscribers. It
           is not affiliated with, authorised, sponsored or otherwise approved by

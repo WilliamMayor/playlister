@@ -5,7 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="./src/ui/mark.svg" />
-    <title>Playlister</title>
+    <title>Playlister: properly shuffled playlists for Apple Music</title>
+    <meta name="description" content="Playlister keeps songs from the same album well apart, and saves the mix as a new playlist. It’s free, but you need an Apple Music subscription." />
+    <!-- For the preview that chat apps and social sites show beside a link.
+         They run no JavaScript and need whole addresses. SITE_URL is set in
+         vite.config.ts. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Playlister" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:url" content="%SITE_URL%" />
+    <meta property="og:title" content="Playlister: properly shuffled playlists for Apple Music" />
+    <meta property="og:description" content="Playlister keeps songs from the same album well apart, and saves the mix as a new playlist. It’s free, but you need an Apple Music subscription." />
+    <meta property="og:image" content="%SITE_URL%share-picture.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Playlister: playlists that feel properly shuffled. Above the words, coloured bars are grouped by colour, one colour for each album. Below them, the same bars are mixed so that no two of the same colour touch." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image:alt" content="Playlister: playlists that feel properly shuffled. Above the words, coloured bars are grouped by colour, one colour for each album. Below them, the same bars are mixed so that no two of the same colour touch." />
   </head>
   <body>
     <div id="root"></div>

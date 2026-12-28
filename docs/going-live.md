@@ -165,6 +165,7 @@ Git ignores `.env.local`, so it won't be published. Without it, the app opens on
 | It says all three Apple settings are missing | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again. Nothing is published until you do |
 | Sign-in worked before and has stopped for everyone | Check that **Deploy** is enabled and has run lately, then that your Apple membership hasn't ended |
 | Sign-in stopped after you changed the site's address | Run **Deploy** again, so the token is made for the new address |
+| Shared links show no picture after you changed the site's address | Set `siteUrl` in `vite.config.ts` to the new address, and push it |
 
 ### If the key may have leaked
 
