@@ -58,6 +58,118 @@ describe('removeDuplicates', () => {
     }
   });
 
+  describe('two songs with one name on the same album', () => {
+    const first = makeSong({
+      id: 'first',
+      title: 'Interlude',
+      albumId: 'album',
+      trackNumber: 3,
+      isrc: 'ONE',
+    });
+    const second = makeSong({
+      ...first,
+      id: 'second',
+      trackNumber: 9,
+      isrc: 'TWO',
+    });
+
+    it('keeps both', () => {
+      expect(removeDuplicates([first, second])).toEqual({
+        songs: [first, second],
+        duplicates: [],
+      });
+    });
+
+    it('keeps both when they differ only by disc', () => {
+      const disc1 = { ...first, discNumber: 1 };
+      const disc2 = { ...second, discNumber: 2, trackNumber: 3 };
+      expect(areDuplicates(disc1, disc2)).toBe(false);
+    });
+
+    it.each<[string, Partial<Song>]>([
+      ['the same recording', { isrc: 'ONE' }],
+      ['in the same place', { trackNumber: 3 }],
+      ['on another album', { albumId: 'live' }],
+      ['missing an ISRC', { isrc: undefined }],
+      ['missing a track number', { trackNumber: undefined }],
+      ['missing an album ID', { albumId: undefined }],
+    ])('keeps one if the other is %s', (_, change) => {
+      expect(areDuplicates(first, { ...second, ...change })).toBe(true);
+    });
+
+    it('keeps one if only a missing disc number could tell them apart', () => {
+      const disc2 = { ...second, discNumber: 2, trackNumber: 3 };
+      expect(areDuplicates(first, disc2)).toBe(true);
+      expect(areDuplicates(disc2, first)).toBe(true);
+    });
+
+    it.each<[string, Partial<Song>]>([
+      ['an ISRC', { isrc: undefined }],
+      ['a track number', { trackNumber: undefined }],
+    ])('keeps both when a copy missing %s was added first', (_, change) => {
+      const incomplete = makeSong({
+        ...first,
+        id: 'incomplete',
+        trackNumber: 12,
+        isrc: 'THREE',
+        ...change,
+      });
+      expect(removeDuplicates([incomplete, first, second])).toEqual({
+        songs: [first, second],
+        duplicates: [{ song: incomplete, duplicateOf: first }],
+      });
+    });
+
+    it('keeps both, and no other copy, in whatever order', () => {
+      const bestOf = makeSong({
+        ...second,
+        id: 'best-of',
+        albumId: 'best-of',
+        trackNumber: 1,
+      });
+      for (const songs of [
+        [first, second, bestOf],
+        [first, bestOf, second],
+        [bestOf, first, second],
+        [bestOf, second, first],
+      ]) {
+        expect(removeDuplicates(songs)).toEqual({
+          songs: songs.filter((song) => song !== bestOf),
+          duplicates: [{ song: bestOf, duplicateOf: second }],
+        });
+      }
+    });
+
+    it('keeps one of each when the album is there twice', () => {
+      const deluxe = [first, second].map((song) =>
+        makeSong({ ...song, id: `deluxe-${song.id}`, albumId: 'deluxe' }),
+      );
+      expect(removeDuplicates([first, second, ...deluxe])).toEqual({
+        songs: [first, second],
+        duplicates: [
+          { song: deluxe[0], duplicateOf: first },
+          { song: deluxe[1], duplicateOf: second },
+        ],
+      });
+    });
+
+    it('still removes a song listed twice', () => {
+      expect(removeDuplicates([first, second, first])).toEqual({
+        songs: [first, second],
+        duplicates: [{ song: first, duplicateOf: first }],
+      });
+    });
+  });
+
+  it('keeps one of a studio and a live track when only the album says live', () => {
+    expect(
+      areDuplicates(
+        { albumId: 'studio', albumTitle: 'Album', trackNumber: 1, isrc: 'ONE' },
+        { albumId: 'live', albumTitle: 'Live', trackNumber: 5, isrc: 'TWO' },
+      ),
+    ).toBe(true);
+  });
+
   it('keeps the same title by another artist', () => {
     expect(areDuplicates({ artist: 'One' }, { artist: 'Two' })).toBe(false);
   });
