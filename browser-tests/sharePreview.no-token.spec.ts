@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 const site = 'https://playlister.williammayor.co.uk/';
 const title = 'Playlister: properly shuffled playlists for Apple Music';

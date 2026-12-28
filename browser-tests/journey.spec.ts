@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, tabTo } from './accessibility.ts';
 import { mockApple, type Resource, startSignedIn } from './mockApple.ts';
+import { expect, type Page, test } from './test.ts';
 
 const sizes = {
   'small-phone': { width: 320, height: 568 },

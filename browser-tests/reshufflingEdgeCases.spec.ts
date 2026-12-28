@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility } from './accessibility.ts';
 import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 import { openOptions } from './shuffleOptions.ts';
+import { expect, type Page, test } from './test.ts';
 
 const LIBRARY = '/v1/me/library/playlists';
 let apple: MockApple;

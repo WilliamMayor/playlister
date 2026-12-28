@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { checkAccessibility, sizes } from './accessibility.ts';
+import { expect, test } from './test.ts';
 
 // This build has no Apple token, so nobody can sign in.
 

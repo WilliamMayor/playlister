@@ -1,4 +1,3 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import {
   finishSong,
@@ -9,6 +8,7 @@ import {
   startSignedIn,
 } from './mockApple.ts';
 import { openOptions } from './shuffleOptions.ts';
+import { expect, type Locator, type Page, test } from './test.ts';
 
 let apple: MockApple;
 
