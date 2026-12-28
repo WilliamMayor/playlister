@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import { mockApple, startSignedIn } from './mockApple.ts';
+import { expect, type Page, test } from './test.ts';
 
 const link = (page: Page) =>
   page

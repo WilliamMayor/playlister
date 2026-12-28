@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility } from './accessibility.ts';
 import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
+import { expect, type Page, test } from './test.ts';
 
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });

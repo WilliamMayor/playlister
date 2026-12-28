@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import {
   holdSave,
@@ -7,6 +6,7 @@ import {
   startSignedIn,
 } from './mockApple.ts';
 import { openOptions } from './shuffleOptions.ts';
+import { expect, type Page, test } from './test.ts';
 
 const NIGHT = 'Night Bus: Live at the Pier';
 /** Among ordinary songs, two that only sound like what she leaves out. */
