@@ -39,8 +39,8 @@ const strip = (songs: readonly Song[]) =>
 // this size.
 const page = `<!doctype html>
 <style>
-  ${font('Bricolage Grotesque Variable', 'design/fonts/bricolage-grotesque-latin-wght-normal.woff2')}
-  ${font('Figtree Variable', 'design/fonts/figtree-latin-wght-normal.woff2')}
+  ${font('Bricolage Grotesque Variable', 'node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2')}
+  ${font('Figtree Variable', 'node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2')}
   ${read('src/styles/tokens.css')}
   body {
     margin: 0;

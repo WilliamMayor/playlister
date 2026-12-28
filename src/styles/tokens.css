@@ -1,4 +1,4 @@
-/* From design/tokens.css. Use tokens by role, never raw values. */
+/* Use tokens by role, never raw values. */
 :root {
   color-scheme: light dark;
 
