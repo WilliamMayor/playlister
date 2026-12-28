@@ -28,28 +28,43 @@ const LOOSENESS = 0.9;
 const MIN_GAP = { top: 3, bottom: 5 };
 const MAX_TRIES = 40;
 
+/**
+ * How to order songs: `spread` is Playlister's own way, which keeps related
+ * songs apart, and `random` makes every order equally likely.
+ */
+export type ShuffleMethod = 'spread' | 'random';
+
 export interface AlbumGroup {
   songs: Song[];
 }
 
 export interface ShuffledSongs extends DistinctSongs {
   /**
-   * The songs it treated as one album, in the order given. Use these instead of
+   * The songs that count as one album, in the order given. Use these instead of
    * grouping the result again: groups depend on the order songs come in.
    */
   albums: AlbumGroup[];
 }
 
 /**
- * Shuffles songs so the order feels random to a person. Pass Math.random, or
- * createRandom(seed) for an order that can be repeated.
+ * Removes repeats and shuffles the rest, by default so the order feels random to
+ * a person. Pass Math.random, or createRandom(seed) for an order that can be
+ * repeated.
  */
 export function shuffleSongs(
   songs: readonly Song[],
   random: RandomSource,
+  method: ShuffleMethod = 'spread',
 ): ShuffledSongs {
   const distinct = removeDuplicates(songs);
   const groups = groupByAlbum(distinct.songs);
+  if (method === 'random') {
+    return {
+      songs: shuffled(distinct.songs, random),
+      duplicates: distinct.duplicates,
+      albums: groups,
+    };
+  }
   // Shuffled so that ties don't depend on the order songs were added in.
   const albums = shuffled(groups, random);
   const queues = new Map(
