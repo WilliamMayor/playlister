@@ -64,6 +64,7 @@ function createFakePlayer(): FakePlayer {
   const listeners = new Set<(event: PlayerEvent) => void>();
   const asked: string[][] = [];
   let order: string[] = [];
+  let passedOver: ReadonlySet<string> = new Set();
   let now: FakePlayer['now'];
   let run: symbol | undefined;
 
@@ -90,6 +91,9 @@ function createFakePlayer(): FakePlayer {
       if (failure) throw new MusicServiceError(failure);
       now = { songId, isPaused: false };
     },
+    passOver(songIds) {
+      passedOver = songIds;
+    },
     pause: () => setPaused(true),
     async resume() {
       const failure = player.resumeFailure;
@@ -110,7 +114,8 @@ function createFakePlayer(): FakePlayer {
     finishSong() {
       const rest = order.slice(order.indexOf(now?.songId ?? '') + 1);
       const songId = rest.find(
-        (id) => player.failures[id]?.kind !== 'unplayable',
+        (id) =>
+          !passedOver.has(id) && player.failures[id]?.kind !== 'unplayable',
       );
       const failure = songId && player.failures[songId];
       now = songId && !failure ? { songId, isPaused: false } : undefined;

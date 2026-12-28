@@ -87,7 +87,7 @@ export function createStores(
     // The controls aren't on other screens. A save opens Saved by itself, so
     // stopping there would seem like a fault.
     const { mix: current, lastSave } = mix.get();
-    const isSaved = screen === 'saved' && lastSave?.songs === current?.songs;
+    const isSaved = screen === 'saved' && lastSave?.songs === current?.on;
     if (screen !== 'shuffle' && !isSaved) player.pause();
   };
   followRoute();

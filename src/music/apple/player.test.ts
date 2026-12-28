@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MusicFailure } from '../errors.ts';
 import { makeSong } from '../fake.ts';
 import type { MusicService, PlayerEvent } from '../service.ts';
@@ -511,4 +511,112 @@ it('tries refused songs again for another account', async () => {
   apple.notFound = [];
   await service.player.play(songs(2, 3));
   expect(apple.heard).toEqual(['1', '2']);
+});
+
+describe('songs to pass over', () => {
+  const passOver = (...songIds: string[]) =>
+    service.player.passOver(new Set(songIds));
+
+  it('leaves them out, without a gap if it knows in time', async () => {
+    passOver('2', '3');
+    await service.player.play(songs(1, 5));
+    expect(apple.lookups).toEqual([['1', '4', '5']]);
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard).toEqual(['1', '4']);
+  });
+
+  it('still plays one she asks for', async () => {
+    passOver('2', '3');
+    await service.player.play(songs(2, 4));
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard).toEqual(['2', '4']);
+  });
+
+  it('never lets one be heard that it had lined up already', async () => {
+    await service.player.play(songs(1, 5));
+    passOver('2', '3');
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard).toEqual(['1', '2 (silent)', '4']);
+    expect(kit.instance.volume).toBe(1);
+    expect(apple.lookups).toHaveLength(1);
+    expect(events).not.toContainEqual({ state: 'playing', songId: '2' });
+    expect(events.at(-1)).toEqual({ state: 'playing', songId: '4' });
+  });
+
+  it('plays one again once it is wanted, even just before its turn', async () => {
+    passOver('2');
+    await service.player.play(songs(1, 4));
+    passOver();
+    for (let song = 1; song < 4; song++) {
+      await apple.finishSong();
+      await settle();
+    }
+    expect(apple.heard).toEqual(['1', '3 (silent)', '2', '3', '4']);
+  });
+
+  it('carries on with the song that is playing', async () => {
+    await service.player.play(songs(1, 3));
+    passOver('1', '2');
+    await settle();
+    expect(apple.heard).toEqual(['1']);
+    service.player.pause();
+    await service.player.resume();
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard.at(-1)).toBe('3');
+  });
+
+  it.each([
+    ['lined up', () => {}],
+    ['not looked up', () => passOver('2', '3')],
+  ])('ends when only those are left, %s', async (_, before) => {
+    before();
+    await service.player.play(songs(1, 3));
+    passOver('2', '3');
+    await apple.finishSong();
+    await settle();
+    expect(events.at(-1)).toEqual({ state: 'ended' });
+    expect(kit.instance.nowPlayingItem).toBeUndefined();
+  });
+
+  it('adds one that is wanted after all to the end of the queue', async () => {
+    passOver('2', '3');
+    await service.player.play(songs(1, 3));
+    passOver('3');
+    await settle();
+    expect(apple.lookups).toEqual([['1'], ['2']]);
+  });
+
+  it('passes over one turned off while it is being looked up', async () => {
+    await service.player.play(songs(1, 17));
+    apple.leftOut = [];
+    passOver(...ids(2, 16));
+    let answer = () => {};
+    apple.holdLookups = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await apple.finishSong();
+    await settle();
+    passOver(...ids(2, 17));
+    answer();
+    await settle();
+    expect(apple.heard.at(-1)).toBe('2 (silent)');
+    expect(events.at(-1)).toEqual({ state: 'ended' });
+  });
+
+  it('keeps to them through a long mix', async () => {
+    const isEven = (id: string) => Number(id) % 2 === 0;
+    await service.player.play(songs(1, 60));
+    passOver(...ids(1, 60).filter(isEven));
+    for (let song = 1; song < 30; song++) {
+      await apple.finishSong();
+      await settle();
+    }
+    const audible = apple.heard.filter((id) => !id.includes('silent'));
+    expect(audible).toEqual(ids(1, 60).filter((id) => !isEven(id)));
+    expect(apple.lookups.every(({ length }) => length <= 16)).toBe(true);
+  });
 });
