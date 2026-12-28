@@ -2,7 +2,7 @@ import type { Song } from '../music/types.ts';
 import { colourAlbums } from '../picks/colours.ts';
 import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
-import { shuffleSongs } from '../shuffle/shuffle.ts';
+import { type ShuffleMethod, shuffleSongs } from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
 import { findCoverLabel, findLiveLabel } from './labels.ts';
 
@@ -18,7 +18,7 @@ export const leaveNothingOut: LeaveOut = { live: false, covers: false };
 export interface Mix {
   /** In the order shown, which is the order saved. */
   songs: readonly Song[];
-  /** The same songs, as the albums the shuffle kept apart. */
+  /** The same songs, grouped by album. */
   albums: readonly (readonly Song[])[];
   duplicates: readonly Duplicate[];
   /** Left out because they are labelled live, in the order picked. */
@@ -27,6 +27,7 @@ export interface Mix {
   covers: readonly Song[];
   /** The choices it was made with. */
   leaveOut: LeaveOut;
+  method: ShuffleMethod;
   /** The IDs of every pick it was made from, songs left out included. */
   from: readonly string[];
 }
@@ -42,16 +43,17 @@ export function shuffleMix(
   picked: readonly Song[],
   random: RandomSource,
   leaveOut: LeaveOut,
+  method: ShuffleMethod,
   previous?: Mix,
 ): Mix {
   // Before removing repeats. Otherwise a live copy could stand in for the studio
   // one, then be left out itself.
   const { wanted, live, covers } = sortSongs(picked, leaveOut);
-  let result = shuffleSongs(wanted, random);
+  let result = shuffleSongs(wanted, random, method);
   for (let tries = 1; tries < MAX_TRIES; tries++) {
     const isRepeat = isSameOrder(result.songs, previous?.songs);
     if (!isRepeat && !isAsPicked(result.songs)) break;
-    const next = shuffleSongs(wanted, random);
+    const next = shuffleSongs(wanted, random, method);
     if (isRepeat || !isSameOrder(next.songs, previous?.songs)) result = next;
   }
   return {
@@ -61,6 +63,7 @@ export function shuffleMix(
     live,
     covers,
     leaveOut,
+    method,
     from: picked.map(({ id }) => id),
   };
 
@@ -85,16 +88,21 @@ function sortSongs(picked: readonly Song[], leaveOut: LeaveOut) {
   return { wanted, live, covers };
 }
 
-/** Like `shuffleMix`, but keeps the order if the same songs would be in it. */
+/**
+ * Like `shuffleMix`, but keeps the order if the same songs would be in it,
+ * shuffled the same way.
+ */
 export function updateMix(
   picked: readonly Song[],
   random: RandomSource,
   leaveOut: LeaveOut,
+  method: ShuffleMethod,
   previous: Mix,
 ): Mix {
-  const mix = shuffleMix(picked, random, leaveOut, previous);
+  const mix = shuffleMix(picked, random, leaveOut, method, previous);
   const before = new Set(previous.songs.map(({ id }) => id));
   const isSame =
+    method === previous.method &&
     mix.songs.length === before.size &&
     mix.songs.every(({ id }) => before.has(id));
   const { songs, albums } = previous;
@@ -151,10 +159,12 @@ export function describeMix(mix: Mix): string {
 }
 
 /**
- * The album with so many of the songs that some had to go side by side. The
- * shuffle only does that to one with more than half of them.
+ * The album with so many of the songs that some had to go side by side. Spreading
+ * songs out only does that to one with more than half of them. A completely
+ * random order can do it to any album, so then there is none to name.
  */
 export function crowdedAlbum(mix: Mix): string | undefined {
+  if (mix.method === 'random') return undefined;
   if (mix.albums.length < 2 || smallestGap(mix) > 1) return undefined;
   const largest = mix.albums.reduce((a, b) => (b.length > a.length ? b : a));
   return (

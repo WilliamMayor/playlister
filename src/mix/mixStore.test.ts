@@ -737,6 +737,114 @@ describe('leaving out live recordings and covers', () => {
   });
 });
 
+describe('choosing how to shuffle', () => {
+  /** Whether any two songs from one album are side by side. */
+  const hasNeighbours = (songs: readonly Song[] = []) =>
+    songs.some(({ albumId }, index) => albumId === songs[index + 1]?.albumId);
+  beforeEach(() => {
+    const kiln = { ...harbour, id: 'k', title: 'Kiln' };
+    app.picks.addAlbumSongs(night, onAlbum(night, 4));
+    app.picks.addAlbumSongs(kiln, onAlbum(kiln, 4));
+    app.mix.open();
+  });
+
+  /** Shuffles many times, because a random order can have no neighbours. */
+  function everHasNeighbours() {
+    return Array.from({ length: 30 }, () => {
+      app.mix.shuffle();
+      return hasNeighbours(app.mix.get().mix?.songs);
+    }).includes(true);
+  }
+
+  test('starts spread out', () => {
+    expect(app.mix.get().method).toBe('spread');
+    expect(app.mix.get().mix?.method).toBe('spread');
+    expect(everHasNeighbours()).toBe(false);
+  });
+
+  test('each change gives a new order of the same songs, with her name', () => {
+    app.mix.setName('For the car');
+    for (const method of ['random', 'spread'] as const) {
+      const before = app.order() ?? [];
+      app.mix.setMethod(method);
+      expect(app.mix.get().method).toBe(method);
+      expect(app.mix.get().mix?.method).toBe(method);
+      expect(app.order()).not.toEqual(before);
+      expect(app.order()?.toSorted()).toEqual(before.toSorted());
+      expect(app.mix.get().name).toBe('For the car');
+    }
+  });
+
+  test('choosing the one in use keeps the order', () => {
+    const before = app.order();
+    app.mix.setMethod('spread');
+    expect(app.order()).toEqual(before);
+  });
+
+  test('is used by later shuffles', () => {
+    app.mix.setMethod('random');
+    expect(everHasNeighbours()).toBe(true);
+  });
+
+  test('leaving nothing more out keeps a completely random order', () => {
+    app.mix.setMethod('random');
+    const before = app.order();
+    app.mix.setLeaveOut('covers', true);
+    expect(app.order()).toEqual(before);
+    expect(app.mix.get().mix?.method).toBe('random');
+  });
+
+  test('is used for a playlist, and going back gives an order made that way', () => {
+    const goBack = app.mix.startFresh();
+    expect(app.mix.get().mix?.method).toBe('spread');
+    app.mix.setMethod('random');
+    app.mix.startFresh();
+    expect(app.mix.get().mix?.method).toBe('random');
+    goBack();
+    app.mix.open();
+    expect(app.mix.get().mix?.method).toBe('random');
+  });
+
+  test('is remembered with its order after a reload, and after starting over', () => {
+    app.mix.setMethod('random');
+    const again = open(app.items);
+    again.mix.open();
+    expect(again.mix.get().method).toBe('random');
+    expect(again.order()).toEqual(app.order());
+    app.mix.startOver();
+    expect(open(app.items).mix.get().method).toBe('random');
+  });
+
+  test('a damaged choice is the default', () => {
+    app.items.set('playlister:shuffle-method:apple', 'sideways');
+    expect(open(app.items).mix.get().method).toBe('spread');
+  });
+
+  test('a mix stored before there was a choice is kept, as the default', () => {
+    app.mix.setLeaveOut('live', true);
+    const key = 'playlister:mix:apple';
+    const stored = JSON.parse(app.items.get(key) ?? '');
+    delete stored.mix.method;
+    app.items.set(key, JSON.stringify(stored));
+    app.items.delete('playlister:shuffle-method:apple');
+    const next = open(app.items);
+    next.mix.open();
+    expect(next.order()).toEqual(app.order());
+    expect(next.mix.get().mix?.method).toBe('spread');
+    expect(next.mix.get().leaveOut.live).toBe(true);
+  });
+
+  test('does nothing while saving, so the order saved is the order shown', async () => {
+    const before = app.order();
+    app.mix.save();
+    app.mix.setMethod('random');
+    expect(app.mix.get().method).toBe('spread');
+    expect(app.order()).toEqual(before);
+    expect(app.saves[0]?.playlist.songs.map(({ id }) => id)).toEqual(before);
+    expect(open(app.items).mix.get().method).toBe('spread');
+  });
+});
+
 describe('starting fresh with other picks', () => {
   const roadTrip = { id: 'r', name: 'Road trip' };
   /** As reshuffling a playlist does. */

@@ -1,6 +1,7 @@
 import type { Song } from '../music/types.ts';
 import { isRecord, isSong, isString } from '../picks/storedPicks.ts';
 import type { Duplicate } from '../shuffle/duplicates.ts';
+import { defaultMethod, type ShuffleMethod } from '../shuffle/shuffle.ts';
 import { hasTooFew, type LeaveOut, leaveNothingOut, type Mix } from './mix.ts';
 import type { KeptFailure, LastSave, MissingMusic } from './mixStore.ts';
 
@@ -27,8 +28,9 @@ const VERSION = 1;
 const MIX_KEY = 'playlister:mix:apple';
 export const SAVING_KEY = 'playlister:saving:apple';
 
-/** Kept apart from the mix, because it outlasts it. */
+/** Kept apart from the mix, because they outlast it. */
 const LEAVE_OUT_KEY = 'playlister:leave-out:apple';
+const METHOD_KEY = 'playlister:shuffle-method:apple';
 
 export function saveLeaveOut(
   storage: MixStorage | undefined,
@@ -48,6 +50,27 @@ export function loadLeaveOut(storage: MixStorage | undefined): LeaveOut {
     return isLeaveOut(data) ? data : leaveNothingOut;
   } catch {
     return leaveNothingOut;
+  }
+}
+
+export function saveMethod(
+  storage: MixStorage | undefined,
+  method: ShuffleMethod,
+): void {
+  try {
+    storage?.setItem(METHOD_KEY, method);
+  } catch {
+    // As in saveLeaveOut.
+  }
+}
+
+/** The default if there is nothing stored, or it is damaged. */
+export function loadMethod(storage: MixStorage | undefined): ShuffleMethod {
+  try {
+    const method = storage?.getItem(METHOD_KEY);
+    return isMethod(method) ? method : defaultMethod;
+  } catch {
+    return defaultMethod;
   }
 }
 
@@ -128,19 +151,22 @@ function readStored(data: unknown): StoredMix | undefined {
 function readMix(data: unknown): Mix | undefined {
   if (!isRecord(data)) return undefined;
   const order = readOrder(data);
-  // Mixes stored before she could leave songs out have none of the last three.
+  // Mixes stored before she could leave songs out have none of the
+  // next three, and those from before she could choose a method have no method.
   const {
     duplicates,
     from,
     live = [],
     covers = [],
     leaveOut = leaveNothingOut,
+    method = defaultMethod,
   } = data;
   if (!order || !isListOf(duplicates, isDuplicate)) return undefined;
   if (!isListOf(from, isName)) return undefined;
   if (!isListOf(live, isSong) || !isListOf(covers, isSong)) return undefined;
-  if (!isLeaveOut(leaveOut)) return undefined;
-  const mix = { ...order, duplicates, live, covers, leaveOut, from };
+  if (!isLeaveOut(leaveOut) || !isMethod(method)) return undefined;
+  const choices = { leaveOut, method };
+  const mix = { ...order, duplicates, live, covers, ...choices, from };
   return order.songs.length > 0 || hasTooFew(mix) ? mix : undefined;
 }
 
@@ -190,6 +216,10 @@ function isLeaveOut(value: unknown): value is LeaveOut {
     typeof value.live === 'boolean' &&
     typeof value.covers === 'boolean'
   );
+}
+
+function isMethod(value: unknown): value is ShuffleMethod {
+  return value === 'spread' || value === 'random';
 }
 
 function isDuplicate(value: unknown): value is Duplicate {
