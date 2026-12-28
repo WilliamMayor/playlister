@@ -40,6 +40,11 @@ export interface PlayerStore extends ReadableStore<PlayerState> {
   /** Plays the song that failed. */
   retry(): void;
   dismiss(): void;
+  /**
+   * Call before she signs out, so that she isn't asked to sign in again, and
+   * with false if that fails.
+   */
+  setSigningOut(isSigningOut: boolean): void;
   /** Adds that the music stopped, if a new order has just stopped it. */
   tellStopped(words: string): string;
   /** Call when the page is hidden, and when it is back. */
@@ -76,6 +81,7 @@ export function createPlayerStore(
   /** Titles, since she last dismissed them. */
   let skipped: string[] = [];
   let hasJustStopped = false;
+  let isSigningOut = false;
   let isVisible = true;
   /** The song followed another by itself while she couldn't see the page. */
   let isUnseen = false;
@@ -133,11 +139,13 @@ export function createPlayerStore(
     show({
       current: song,
       status: 'paused',
-      message: isAway
-        ? { kind: 'away' }
-        : failure.kind === 'playback-blocked'
-          ? { kind: 'blocked' }
-          : { kind: 'failed', failure },
+      message: isSigningOut
+        ? undefined
+        : isAway
+          ? { kind: 'away' }
+          : failure.kind === 'playback-blocked'
+            ? { kind: 'blocked' }
+            : { kind: 'failed', failure },
     });
   }
 
@@ -167,6 +175,7 @@ export function createPlayerStore(
   async function start(from: number, step: 1 | -1 = 1) {
     const mine = Symbol('attempt');
     attempt = mine;
+    hasJustStopped = false;
     isLoaded = false;
     isUnseen = false;
     const { songs, current: before } = store.get();
@@ -219,7 +228,11 @@ export function createPlayerStore(
       stopWaiting();
       show({ status: 'playing' });
     } catch (error) {
-      if (attempt === mine) fail(current, failureFrom(error));
+      if (attempt !== mine) return;
+      const failure = failureFrom(error);
+      // Starting it again may work, and otherwise tells why it can't be played.
+      if (failure.kind === 'unknown') await start(currentIndex());
+      else fail(current, failure);
     }
   }
 
@@ -285,9 +298,12 @@ export function createPlayerStore(
   }
 
   function followSignIn() {
+    if (service.getSignInState() !== 'signed-out') return;
+    // Another account may be able to play them.
+    skipped = [];
+    show({ unplayable: new Set() });
     const { current } = store.get();
-    if (service.getSignInState() !== 'signed-out' || !current) return;
-    if (isActive()) fail(current, { kind: 'signed-out' });
+    if (current && isActive()) fail(current, { kind: 'signed-out' });
   }
 
   const stopFollowing = [
@@ -331,6 +347,9 @@ export function createPlayerStore(
     dismiss() {
       if (store.get().message?.kind === 'skipped') skipped = [];
       show({ message: undefined });
+    },
+    setSigningOut(next) {
+      isSigningOut = next;
     },
     tellStopped(words) {
       if (!hasJustStopped) return words;

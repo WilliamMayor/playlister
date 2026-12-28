@@ -37,6 +37,8 @@ export interface FakePlayer extends MusicPlayer {
   readonly asked: readonly string[][];
   /** Why each song can't be played, by ID. */
   failures: Record<string, MusicFailure>;
+  /** Why the next `resume` fails. */
+  resumeFailure?: MusicFailure | undefined;
   /** Holds back each song asked for. */
   hold?: Promise<void> | undefined;
   /** The song reaches its end, and the next one that can be played follows. */
@@ -90,6 +92,9 @@ function createFakePlayer(): FakePlayer {
     },
     pause: () => setPaused(true),
     async resume() {
+      const failure = player.resumeFailure;
+      player.resumeFailure = undefined;
+      if (failure) throw new MusicServiceError(failure);
       setPaused(false);
     },
     stop() {

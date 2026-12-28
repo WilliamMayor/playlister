@@ -227,6 +227,26 @@ test('music carries on through a save, with the player on Saved', async ({
   await expect(player(page)).toHaveCount(0);
 });
 
+test('a new order from Saved is not mentioned later, when nothing changes', async ({
+  page,
+}) => {
+  await openMix(page);
+  await rows(page).nth(3).click();
+  await expect(marked(page)).toHaveCount(1);
+  await button(page, 'Save playlist').click();
+  await expect(heading(page)).toContainText('is saved');
+  await button(page, 'Shuffle these again').click();
+  await expect(start(page)).toBeVisible();
+  await isSilent(page);
+  const said = await listen(page);
+  await page.getByRole('checkbox', { name: 'Live recordings' }).check();
+  await expect
+    .poll(said)
+    .toEqual([
+      'None of these songs are labelled live. The order hasn’t changed.',
+    ]);
+});
+
 test('focus is not lost when the music ends on Saved', async ({ page }) => {
   await openMix(page);
   await rows(page).last().click();
@@ -243,9 +263,12 @@ test('signing out stops the music and forgets it', async ({ page }) => {
   await openMix(page);
   await rows(page).nth(3).click();
   await expect(marked(page)).toHaveCount(1);
+  const said = await listen(page);
   await button(page, 'Sign out').click();
   await expect(heading(page)).toContainText('Playlists that feel');
   await isSilent(page);
+  // She chose to, so nothing asks her to sign in again.
+  expect(await said()).toEqual([]);
   await button(page, 'Sign in to Apple Music').first().click();
   await expect(heading(page)).toHaveText('Find music');
   await page.goto('./#shuffle');

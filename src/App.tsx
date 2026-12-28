@@ -124,7 +124,7 @@ function Shell() {
 }
 
 function useSignOut(screenKey: string) {
-  const { service } = useStores();
+  const { service, player } = useStores();
   const { leave } = useVisit();
   const [failure, setFailure] = useState<MusicFailure>();
   const [shownOn, setShownOn] = useState(screenKey);
@@ -134,13 +134,17 @@ function useSignOut(screenKey: string) {
     setFailure(undefined);
   }
   const signOut = () => {
+    player.setSigningOut(true);
     service.signOut().then(
       () => {
         setFailure(undefined);
         leave();
       },
       // Leaving anyway would look signed out until the next visit.
-      (error) => setFailure(failureFrom(error)),
+      (error) => {
+        player.setSigningOut(false);
+        setFailure(failureFrom(error));
+      },
     );
   };
   const signOutProblem = failure && (

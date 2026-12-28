@@ -302,6 +302,72 @@ describe('when nothing can play', () => {
   });
 });
 
+describe('carrying on when the service won’t', () => {
+  it('starts the song again, which gives the reason', async () => {
+    await press(1);
+    player.toggle();
+    service.player.resumeFailure = { kind: 'unknown' };
+    service.player.failures = { b: { kind: 'other-device' } };
+    player.toggle();
+    await settle();
+    expect(service.player.asked).toHaveLength(2);
+    expect(now()).toBe('b paused');
+    expect(player.get().message).toEqual({
+      kind: 'failed',
+      failure: { kind: 'other-device' },
+    });
+  });
+
+  it('plays the song if that works', async () => {
+    await press(1);
+    player.toggle();
+    service.player.resumeFailure = { kind: 'unknown' };
+    player.toggle();
+    await settle();
+    expect(now()).toBe('b playing');
+    expect(service.player.now).toEqual({ songId: 'b', isPaused: false });
+  });
+
+  it('does not start again if the reason is known', async () => {
+    await press(1);
+    player.toggle();
+    service.player.resumeFailure = { kind: 'playback-blocked' };
+    player.toggle();
+    await settle();
+    expect(service.player.asked).toHaveLength(1);
+    expect(player.get().message).toEqual({ kind: 'blocked' });
+  });
+});
+
+describe('signing out', () => {
+  it('stops the music without asking her to sign in', async () => {
+    await press(1);
+    player.setSigningOut(true);
+    expect(now()).toBe('b playing');
+    await service.signOut();
+    expect(service.player.now).toBeUndefined();
+    expect(player.get().message).toBeUndefined();
+  });
+
+  it('leaves the music alone if it fails', async () => {
+    await press(1);
+    player.setSigningOut(true);
+    player.setSigningOut(false);
+    expect(now()).toBe('b playing');
+    await service.signOut();
+    expect(player.get().message).toMatchObject({
+      failure: { kind: 'signed-out' },
+    });
+  });
+
+  it('forgets which songs that account could not play', async () => {
+    service.player.failures = { b: unplayable };
+    await press(1);
+    await service.signOut();
+    expect(player.get().unplayable.size).toBe(0);
+  });
+});
+
 describe('a song that is slow to load', () => {
   beforeEach(() => {
     service.player.hold = new Promise(() => {});
@@ -371,6 +437,13 @@ describe('a new order', () => {
     player.toggle();
     await settle();
     expect(service.player.asked.at(-1)).toEqual(['d', 'b', 'a', 'c']);
+  });
+
+  it('is not mentioned once the music is playing again', async () => {
+    await press(1);
+    mix.set(mixOf('d', 'b', 'a', 'c'));
+    await press(0);
+    expect(player.tellStopped('Nothing changed.')).toBe('Nothing changed.');
   });
 
   it('says nothing of music that was not playing', async () => {

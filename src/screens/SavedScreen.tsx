@@ -7,7 +7,7 @@ import { PlayerTray } from '../ui/Player.tsx';
 import { count } from '../ui/words.ts';
 
 export function SavedScreen({ save }: { save: LastSave }) {
-  const { router, mix, picks } = useStores();
+  const { router, mix, picks, player } = useStores();
   // Another save can be running if she came back here from Shuffle.
   const { isSaving } = useStore(mix);
   const hasPicks = useStore(picks).picks.items.length > 0;
@@ -84,6 +84,8 @@ export function SavedScreen({ save }: { save: LastSave }) {
             className="btn"
             type="button"
             onClick={() => {
+              // First, as nothing here says that the new order stopped it.
+              player.pause();
               mix.shuffle();
               router.go({ screen: 'shuffle' });
             }}
