@@ -9,6 +9,8 @@ There are two ways to shuffle, and the app remembers which one you choose:
 
 Press a song in the mix to hear it, and the rest follow in the order shown. So you can try an order, shuffle again if you don't like it, and save only the ones you want. On an iPhone or iPad, music may stop when it's locked or you switch app. To listen then, or in the car, save the playlist and play it in the Music app.
 
+Every song in the mix has a box beside it. Untick any you don't want in the playlist: they stay in the list, so you can turn them back on, and your picks don't change. Playing passes over them too, unless you press one.
+
 It runs entirely in the browser.
 
 Not affiliated with or endorsed by Apple.
@@ -29,7 +31,7 @@ Without a token the app still opens, but only on its Welcome page, where nobody 
 
 ![Picking albums on a phone](docs/screenshots/phone-light-results-picked.png)
 
-![Playing a song from the mix on a phone](docs/screenshots/phone-light-playing.png)
+![Playing a song from the mix on a phone, with the next one turned off](docs/screenshots/phone-light-song-off.png)
 
 More pictures are in [docs/screenshots](docs/screenshots). The music in them is invented.
 
