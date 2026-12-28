@@ -42,9 +42,11 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
+| `public/` | Files published as they are, under the same name. `share-picture.png` is what chat apps show beside a link to the site. `scripts/share-picture.ts` draws it: don't edit it by hand |
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
+| `.github/ISSUE_TEMPLATE/problem.yml` | The form behind "Report a problem" in the footer, which links to it by file name |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |
 
 Unit tests sit beside the code as `name.test.ts`.
@@ -61,7 +63,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
 - **Changing `types.ts`, `service.ts` or `errors.ts`** affects other tasks. Comment on each task that depends on them, and update the fake.
 - **Imports** include the file extension (`./types.ts`).
-- **Addresses:** the site is served from a sub-path by a static host. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one.
+- **Addresses:** the site is served by a static host, and must also work from a sub-path, as the browser tests run it. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one. The one exception is the link preview in `index.html`, which needs whole addresses: it takes them from `siteUrl` in `vite.config.ts`.
 - **Accessibility:** WCAG 2.2 AA, from 320px wide.
 - **Apple:** no Apple logos, icons, fonts or copied screens. "Apple Music" appears only as plain text.
 - **Dependencies:** add one only when it clearly earns its place, and say why in the commit.
@@ -75,7 +77,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 
 ## Review, merge and hand on
 
-**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, only as step 3 below, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy. billy decided this on 2026-12-27, and it replaces "Nobody pushes" in `build-plan.md`. Otherwise, if billy or `build-plan.md` says something different from this section, that wins.
+**Pushing `main` updates the live site** at <https://playlister.williammayor.co.uk/>, and the repo is public. Push only `main`, only as step 3 below, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy. billy decided this on 2026-12-27, and it replaces "Nobody pushes" in `build-plan.md`. Otherwise, if billy or `build-plan.md` says something different from this section, that wins.
 
 1. **Build** on your task's branch. Get `npm run check` passing, commit, comment on the task, and delegate it to **reviewer**.
 2. **Review.** The reviewer saves `review.md` on the task and delegates it back to whoever built it, even when approved, saying "Approved, please merge" or "Changes needed".
