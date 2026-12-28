@@ -114,7 +114,13 @@ export function takeFromAcross(
   max: number,
   random: RandomSource,
 ): Match[] {
-  const groups = Map.groupBy(matches, ({ closest }) => closest);
+  // Map.groupBy would do this, but needs Safari 17.4.
+  const groups = new Map<Source, Match[]>();
+  for (const match of matches) {
+    const group = groups.get(match.closest);
+    if (group) group.push(match);
+    else groups.set(match.closest, [match]);
+  }
   // The random start decides who goes without if there isn't room for everyone.
   const queues = shuffled([...groups], random).map(([source, queue]) => {
     const step = 1 / weightOf(source);
