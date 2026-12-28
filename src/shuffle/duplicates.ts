@@ -13,40 +13,101 @@ export interface DistinctSongs {
 }
 
 /**
- * Keeps the first copy of each recording. Songs match if they share an ISRC, or
- * a title and artist once remaster labels are ignored. Two songs that each match
+ * Keeps the first copy of each song. Songs match if they share an ISRC, or a
+ * title and artist once remaster labels are ignored. Two songs that each match
  * a third count as copies too, so the order they were added in doesn't matter.
+ *
+ * The exception is matching songs that one album shows to be different, such as
+ * two called "Interlude". Those are all kept, in place of any other copies.
  */
 export function removeDuplicates(songs: readonly Song[]): DistinctSongs {
   const keyed = songs.map((song) => ({ song, keys: getKeys(song) }));
-  /** Each key, with every key that means the same recording. */
+  /** Each key, with every key it is linked to by a song that has both. */
   const linked = new Map<string, ReadonlySet<string>>();
   for (const { keys } of keyed) {
     const all = new Set(keys.flatMap((key) => [...(linked.get(key) ?? [key])]));
     for (const key of all) linked.set(key, all);
   }
 
-  const kept = new Map<ReadonlySet<string>, Song>();
+  const matches = new Map<ReadonlySet<string>, Song[]>();
+  const grouped = keyed.map(({ song, keys: [key] }) => {
+    const group = key === undefined ? undefined : linked.get(key);
+    // With nothing to compare, a song matches no other.
+    if (!group) return { song, copies: [song] };
+    const copies = matches.get(group) ?? [];
+    matches.set(group, copies);
+    copies.push(song);
+    return { song, copies };
+  });
+  const kept = new Map(
+    [...matches.values()].map((copies) => [copies, chooseKept(copies)]),
+  );
+
   const result: DistinctSongs = { songs: [], duplicates: [] };
-  for (const { song, keys } of keyed) {
-    const recording = keys[0] === undefined ? undefined : linked.get(keys[0]);
-    const match = recording && kept.get(recording);
-    if (match) {
-      result.duplicates.push({ song, duplicateOf: match });
+  const placed = new Set<Song>();
+  for (const { song, copies } of grouped) {
+    const choices = kept.get(copies) ?? copies;
+    const duplicateOf =
+      choices.find((choice) => isSameRecording(choice, song)) ?? choices[0];
+    // The same song can be in the list twice.
+    if (duplicateOf && (!choices.includes(song) || placed.has(song))) {
+      result.duplicates.push({ song, duplicateOf });
     } else {
-      if (recording) kept.set(recording, song);
+      placed.add(song);
       result.songs.push(song);
     }
   }
   return result;
 }
 
-function getKeys({ isrc, title, artist }: Song): string[] {
+/**
+ * Takes songs that match. Usually keeps the first, but if an album has several
+ * that differ, keeps those from the album with the most.
+ */
+function chooseKept(copies: readonly Song[]): readonly Song[] {
+  let kept = copies.slice(0, 1);
+  const byAlbum = new Map<string, Song[]>();
+  for (const song of copies) {
+    // Without all of these, nothing shows it to be a different song.
+    if (!song.albumId || !song.trackNumber || !isrcOf(song)) continue;
+    const different = byAlbum.get(song.albumId) ?? [];
+    byAlbum.set(song.albumId, different);
+    if (different.every((other) => areDifferentTracks(song, other))) {
+      different.push(song);
+    }
+  }
+  for (const different of byAlbum.values()) {
+    if (different.length > kept.length) kept = different;
+  }
+  return kept;
+}
+
+/** For two songs on one album that both have a track number and an ISRC. */
+function areDifferentTracks(a: Song, b: Song): boolean {
+  if (isSameRecording(a, b)) return false;
+  if (a.trackNumber !== b.trackNumber) return true;
+  // If either disc number is missing, they could be in the same place.
+  return Boolean(a.discNumber && b.discNumber && a.discNumber !== b.discNumber);
+}
+
+function isSameRecording(a: Song, b: Song): boolean {
+  const isrc = isrcOf(a);
+  return isrc !== '' && isrc === isrcOf(b);
+}
+
+/** However it is written. Empty if there is none. */
+function isrcOf({ isrc = '' }: Song): string {
+  return isrc.replace(/[^a-z0-9]/gi, '').toUpperCase();
+}
+
+function getKeys(song: Song): string[] {
   const keys: string[] = [];
-  const code = isrc?.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  const code = isrcOf(song);
   if (code) keys.push(`isrc:${code}`);
-  const name = simplify(withoutRemasterLabels(title));
-  if (name) keys.push(`title:${JSON.stringify([name, simplify(artist)])}`);
+  const name = simplify(withoutRemasterLabels(song.title));
+  if (name) {
+    keys.push(`title:${JSON.stringify([name, simplify(song.artist)])}`);
+  }
   return keys;
 }
 
