@@ -23,16 +23,15 @@ import {
 } from './mix.ts';
 import { suggestName, unusedName } from './names.ts';
 import {
-  addedWords,
   addFound,
   countToFind,
   type NewSongs,
   noNewSongs,
-  noneWords,
   relabel,
   renew,
   roomFor,
 } from './newSongs.ts';
+import { addedWords, noneWords } from './newSongsWords.ts';
 import {
   loadLeaveOut,
   loadMethod,
@@ -466,7 +465,7 @@ export function createMixStore(
   }
 
   /** There may be some that had no room before, or that she had left out. */
-  function useSpares() {
+  function placeSpares() {
     if (!store.get().wantsNew || found.added.length || !found.spares.length) {
       return;
     }
@@ -483,7 +482,7 @@ export function createMixStore(
       failed = undefined;
     }
     update({ wantsNew: isOn });
-    useSpares();
+    placeSpares();
     lookIfNeeded();
   }
 
@@ -516,7 +515,7 @@ export function createMixStore(
       own = next;
       found = relabel(found, songs, leaveOut);
       update({ ...changes, missing: findLoading() });
-      useSpares();
+      placeSpares();
       lookIfNeeded();
     } else {
       replaceMix(next, changes);
@@ -539,7 +538,7 @@ export function createMixStore(
     show();
     // Kept with her picks, so it lasts for as long as the song is one of them.
     picks.setOff(copyIds(own, song), !isOn);
-    useSpares();
+    placeSpares();
     lookIfNeeded();
   }
 

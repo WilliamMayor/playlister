@@ -91,10 +91,7 @@ export function renew(
     ...before.unwanted,
     ...turnedOff.map(({ song }) => simplify(song.artist)),
   ];
-  const pool = [
-    ...before.added.map(({ song }) => song).filter(({ id }) => !off.has(id)),
-    ...before.spares,
-  ];
+  const pool = [...before.added.map(({ song }) => song), ...before.spares];
   const room = roomFor(own.on.length);
   const chosen = findUsable(pool, picked, own.leaveOut, unwanted);
   const added = place(own, chosen.slice(0, room), random);
@@ -225,16 +222,3 @@ function place(
   }
   return best?.added ?? [];
 }
-
-/** Says how many were added, for a screen reader. */
-export function addedWords(count: number): string {
-  return `${count.toLocaleString('en-GB')} new song${count === 1 ? '' : 's'} added. ${SAME_ORDER}`;
-}
-
-/** After a search that added nothing. It has run out if there were some before. */
-export const noneWords = (hasRunOut: boolean) =>
-  hasRunOut
-    ? 'No more good matches, so none were added.'
-    : 'No good matches found, so nothing was added.';
-
-export const SAME_ORDER = 'Your own songs are in the same order.';

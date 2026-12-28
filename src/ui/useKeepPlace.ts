@@ -12,10 +12,16 @@ function setAnchoring(value: 'none' | '') {
 /**
  * Returns a function to call with a control just before it changes something.
  * Then, as `latest` and later `drawn` take that change in, whatever grows or
- * shrinks above the control doesn't move it on her screen.
+ * shrinks above the control doesn't move it on her screen. `message` is for
+ * something else that can change the page by itself.
  */
-export function useKeepPlace(latest: unknown, drawn: unknown) {
+export function useKeepPlace(
+  latest: unknown,
+  drawn: unknown,
+  message?: unknown,
+) {
   const held = useRef<{ element: HTMLElement; place: number }>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a message moves things too.
   useLayoutEffect(() => {
     if (!held.current) return;
     const { element, place } = held.current;
@@ -30,7 +36,7 @@ export function useKeepPlace(latest: unknown, drawn: unknown) {
         if (!held.current) setAnchoring('');
       }),
     );
-  }, [latest, drawn]);
+  }, [latest, drawn, message]);
   return useCallback((element: HTMLElement) => {
     setAnchoring('none');
     held.current = { element, place: findPlace(element) };

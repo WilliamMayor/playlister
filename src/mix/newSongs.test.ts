@@ -156,6 +156,30 @@ describe('placing new songs', () => {
       });
     }
   });
+
+  test('tries again if the last one left would sit beside its album', () => {
+    const picked = hers(4);
+    const [fromHers, other] = news(2) as [Song, Song];
+    for (let seed = 0; seed < 100; seed++) {
+      const random = createRandom(seed);
+      const own = shuffleMix(picked, random, leaveNothingOut, 'random');
+      const last = own.songs[3] as Song;
+      const compilation = {
+        ...fromHers,
+        albumId: last.albumId,
+        albumTitle: last.albumTitle,
+      } as Song;
+      const found = addFound(
+        noNewSongs,
+        own,
+        picked,
+        [compilation, other],
+        random,
+      );
+      // After her second song, and after her fourth.
+      expect(added(found)).toEqual([fromHers.id, other.id]);
+    }
+  });
 });
 
 describe('which new songs are used', () => {

@@ -31,7 +31,7 @@ function createMissingMusicService(): MusicService {
       play: fail,
       resume: fail,
       passOver() {},
-    reorder() {},
+      reorder() {},
       pause() {},
       stop() {},
       onChange: () => () => {},
