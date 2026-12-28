@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility } from './accessibility.ts';
 import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 const LIBRARY = '/v1/me/library/playlists';
 let apple: MockApple;
@@ -131,6 +132,7 @@ test('what she leaves out applies to a playlist too, and Undo still works', asyn
 }) => {
   await makeMix(page);
   const live = page.getByRole('checkbox', { name: 'Live recordings' });
+  await openOptions(page);
   await live.check();
   apple.respond = libraryOf('Gigs', [
     track(0),

@@ -176,6 +176,18 @@ for (const [size, viewport] of Object.entries(sizes)) {
         await expect(page.getByText(/^3 of 28 · /)).toBeVisible();
         await expect(page.getByText('1 more is turned off')).toBeVisible();
         await check('song-off');
+        const addNew = page.getByRole('checkbox', { name: 'Add new songs' });
+        await tabTo(page, addNew, 'Shift+Tab');
+        await page.keyboard.press('Space');
+        const badges = page.locator('ol .badge');
+        await expect(badges.nth(3)).toBeAttached();
+        await check('add-new-songs');
+        // Back to the box she last used, then down past a new song.
+        await tabTo(page, page.locator('ol [tabindex="0"]'));
+        for (let count = 0; count < 5; count++) {
+          await page.keyboard.press('ArrowDown');
+        }
+        await check('new-songs');
         await tabTo(page, button(page, 'Shuffle again'), 'Shift+Tab');
         await page.keyboard.press('Enter');
         await press('Save playlist');
