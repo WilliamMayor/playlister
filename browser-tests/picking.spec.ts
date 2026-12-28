@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility as check, sizes, tabTo } from './accessibility.ts';
 import {
   type MockApple,
@@ -6,6 +5,7 @@ import {
   mockApple,
   startSignedIn,
 } from './mockApple.ts';
+import { expect, type Page, test } from './test.ts';
 
 const phone = { width: 390, height: 844 };
 let apple: MockApple;

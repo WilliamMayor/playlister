@@ -22,7 +22,7 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 
 | Path | Holds |
 |---|---|
-| `src/main.tsx` | Start-up |
+| `src/main.tsx` | Start-up. Inside another site's frame, shows `FramedScreen` and starts nothing else |
 | `src/visit.ts` | Whether she sees Welcome or the rest of the app, and signing out. Read it with `useVisit()` |
 | `src/App.tsx` | App shell: header, footer, and which screen the address shows |
 | `src/stores.ts` | Creates what the screens share, and does so afresh after signing out, when `close()` stops the old ones. Read it with `useStores()` and `useStore(store)` |
@@ -42,7 +42,7 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/music/apple/` | Apple Music service. `related.ts` finds songs like hers by new artists, for `getRelatedSongs`. What counts as a good match is all in `goodMatches.ts`, with the reasons. `player.ts` plays songs through MusicKit, giving it a few at a time because Apple refuses too many lookups at once |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method, off)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first, and set aside songs that are `off`. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
-| `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
+| `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome. Import `test` and `expect` from `./test.ts`, which fails a test if the page's security policy refuses anything |
 | `public/` | Files published as they are, under the same name. `share-picture.png` is what chat apps show beside a link to the site. `scripts/share-picture.ts` draws it: don't edit it by hand |
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
@@ -63,7 +63,8 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
 - **Changing `types.ts`, `service.ts` or `errors.ts`** affects other work in progress. Point it out when you hand your work over, and update the fake.
 - **Imports** include the file extension (`./types.ts`).
-- **Addresses:** the site is served by a static host, and must also work from a sub-path, as the browser tests run it. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one. The one exception is the link preview in `index.html`, which needs whole addresses: it takes them from `siteUrl` in `vite.config.ts`.
+- **Addresses:** the site is served by a static host, and must also work from a sub-path, as the browser tests run it. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one. The exceptions, which need whole addresses and take them from `siteUrl` in `vite.config.ts`, are the link preview in `index.html` and the link in `FramedScreen`.
+- **What the page may load:** only what `securityPolicy` in `vite.config.ts` lists. Anything from a new address, even a picture, is refused until you add it there. The policy is only in builds, so the dev server won't show you. Apple's real player isn't used in the browser tests, so try real music after changing the policy.
 - **Accessibility:** WCAG 2.2 AA, from 320px wide.
 - **Apple:** no Apple logos, icons, fonts or copied screens. "Apple Music" appears only as plain text.
 - **Dependencies:** add one only when it clearly earns its place, and say why in the commit.

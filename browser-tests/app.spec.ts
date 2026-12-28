@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { mockApple } from './mockApple.ts';
+import { expect, test } from './test.ts';
 
 // The base URL is a sub-path (see playwright.config.ts), so this also shows
 // that the build finds its own files there.

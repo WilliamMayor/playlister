@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes } from './accessibility.ts';
 import { mockApple, startSignedIn } from './mockApple.ts';
 import { openOptions } from './shuffleOptions.ts';
+import { expect, type Page, test } from './test.ts';
 
 test.beforeEach(async ({ page }) => {
   await mockApple(page);
