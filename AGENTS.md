@@ -77,16 +77,22 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 
 1. **Build** on a branch. Get `npm run check` passing and commit.
 2. **Review.** Someone other than the builder reviews the branch. Fix what they find and have it checked again, until they approve it. Nothing is merged or pushed during review.
-3. **Ask billy.** Say what changed and how to try it, then stop. The reviewer's approval is not permission to merge.
-4. **Merge and push**, last, and only once billy has said they are happy with this change. See below.
+3. **Merge** to the local `main` once the reviewer approves. Don't wait to ask billy. See below.
+4. **Close** the branch and worktree, then say what changed, how to try it, and that it is merged but not pushed.
+
+**Only billy pushes.** Never push unless billy explicitly tells you to. The reviewer's approval is not permission to push.
 
 If something is unclear and the choice can be undone, take the sensible option, say so when you hand over, and carry on. Otherwise ask billy.
 
-### Merging and pushing
-
-**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy.
+### Merging and closing
 
 1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`. If fixing conflicts changed how anything works, go back to review.
 2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, someone else is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
-3. Check with `git log origin/main..main` that billy has approved everything it would send, then `git -C /var/home/wmayor/Projects/playlister push origin main`. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` as in step 1.
-4. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or tell billy what failed.
+3. Check that the merge is in `main`, and that `git status --ignored` in your worktree shows nothing worth keeping. Then, from `/var/home/wmayor/Projects/playlister`, run `git worktree remove <worktree>` and `git branch -d <branch>`. Never force either one: if git refuses, find out why. Close only your own branch and worktree.
+
+### Pushing, only when billy tells you to
+
+**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy.
+
+1. Check with `git log origin/main..main` that billy has agreed to everything it would send, as `main` can hold merged work billy hasn't seen, then `git -C /var/home/wmayor/Projects/playlister push origin main`. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` into a branch and that into `main`, as in "Merging and closing".
+2. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or tell billy what failed.
