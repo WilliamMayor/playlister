@@ -48,9 +48,12 @@ export interface AlbumGroup {
 }
 
 export interface ShuffledSongs extends DistinctSongs {
+  /** Those turned off, which aren't in `songs`. In the order given. */
+  off: Song[];
   /**
-   * The songs that count as one album, in the order given. Use these instead of
-   * grouping the result again: groups depend on the order songs come in.
+   * The songs that count as one album, in the order given, with any that are
+   * off. Use these instead of grouping the result again: groups depend on the
+   * order songs come in.
    */
   albums: AlbumGroup[];
 }
@@ -58,33 +61,49 @@ export interface ShuffledSongs extends DistinctSongs {
 /**
  * Removes repeats and shuffles the rest, by default so the order feels random to
  * a person. Pass Math.random, or createRandom(seed) for an order that can be
- * repeated.
+ * repeated. A song is off if `off` has its ID, or that of any copy of it.
  */
 export function shuffleSongs(
   songs: readonly Song[],
   random: RandomSource,
   method: ShuffleMethod = defaultMethod,
+  off: ReadonlySet<string> = new Set(),
 ): ShuffledSongs {
-  const distinct = removeDuplicates(songs);
-  const groups = groupByAlbum(distinct.songs);
-  if (method === 'random') {
-    return {
-      songs: shuffled(distinct.songs, random),
-      duplicates: distinct.duplicates,
-      albums: groups,
-    };
-  }
+  const { songs: distinct, duplicates } = removeDuplicates(songs);
+  const albums = groupByAlbum(distinct);
+  const left = new Set([
+    ...distinct.filter(({ id }) => off.has(id)),
+    ...duplicates
+      .filter(({ song }) => off.has(song.id))
+      .map(({ duplicateOf }) => duplicateOf),
+  ]);
+  const isOn = (song: Song) => !left.has(song);
+  return {
+    songs:
+      method === 'random'
+        ? shuffled(distinct.filter(isOn), random)
+        : spreadOut(
+            albums
+              .map((album) => ({ songs: album.songs.filter(isOn) }))
+              .filter((album) => album.songs.length > 0),
+            random,
+          ),
+    off: distinct.filter((song) => left.has(song)),
+    duplicates,
+    albums,
+  };
+}
+
+function spreadOut(groups: readonly AlbumGroup[], random: RandomSource) {
   // Shuffled so that ties don't depend on the order songs were added in.
   const albums = shuffled(groups, random);
   const artists: Artists = new Map(
-    distinct.songs.map((song) => [song, simplify(song.artist)]),
+    groups.flatMap(({ songs }) =>
+      songs.map((song) => [song, simplify(song.artist)]),
+    ),
   );
   const queues = albums.map(({ songs }) => orderTracks(songs, artists, random));
-  return {
-    songs: mergeAlbums(queues, artists, random),
-    duplicates: distinct.duplicates,
-    albums: groups,
-  };
+  return mergeAlbums(queues, artists, random);
 }
 
 /**

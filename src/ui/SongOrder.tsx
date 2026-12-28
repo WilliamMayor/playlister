@@ -1,17 +1,19 @@
 import { Pause, Play } from 'lucide-react';
 import {
   type CSSProperties,
+  createContext,
   type KeyboardEvent,
   memo,
+  useContext,
   useMemo,
   useRef,
   useSyncExternalStore,
 } from 'react';
-import { type Mix, mixHues } from '../mix/mix.ts';
+import { type Mix, mixHues, tooFewOnWords } from '../mix/mix.ts';
 import type { Song } from '../music/types.ts';
-import type { PlayerState } from '../player/playerStore.ts';
-import { createStore, type Store } from '../store.ts';
-import { useStore, useStores } from '../stores.ts';
+import type { PlayerState, PlayerStore } from '../player/playerStore.ts';
+import { createStore } from '../store.ts';
+import { useStores } from '../stores.ts';
 import { Cover } from './Cover.tsx';
 import { useGlide } from './useGlide.ts';
 
@@ -24,45 +26,169 @@ export function goToSong(song: Song) {
   row?.scrollIntoView({ block: 'center' });
 }
 
-/** Not redrawn when the song changes: there can be hundreds, so rows follow. */
-export const SongOrder = memo(function SongOrder({ mix }: { mix: Mix }) {
-  const { songs } = mix;
+interface SongOrderProps {
+  mix: Mix;
+  /** Called with a box just before it changes. Must stay the same function. */
+  onTick(box: HTMLElement): void;
+}
+
+/**
+ * Each song's place among those that are on, by ID. On its own, because turning
+ * one off changes all the later ones, and drawing whole rows again is slow.
+ */
+const Numbers = createContext<ReadonlyMap<string, number>>(new Map());
+
+/**
+ * There can be hundreds of rows, so they follow what is playing, and whether
+ * they are on, by themselves. The numbers may be drawn a moment later.
+ */
+export const SongOrder = memo(function SongOrder({
+  mix,
+  onTick,
+}: SongOrderProps) {
+  const { player } = useStores();
+  const { songs, on, albums } = mix;
   const list = useRef<HTMLOListElement>(null);
-  useGlide(list, mix);
-  const hues = mixHues(mix);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new order starts afresh.
-  const lastFocused = useMemo(
-    () => createStore<string | undefined>(undefined),
-    [songs],
+  useGlide(list, songs);
+  const hues = useMemo(() => mixHues({ albums }), [albums]);
+  const numbers = useMemo(
+    () => new Map(on.map(({ id }, index) => [id, index + 1])),
+    [on],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new order starts afresh.
+  const tabStop = useMemo(() => createTabStop(player), [player, songs]);
   return (
     <div>
       <h2 className="vh">Song order</h2>
       <p className="small muted">
-        Press a song to play from there.
+        Press a song to play from there. Untick any you don’t want saved.
         <span className="keys">
           {' '}
-          With a keyboard, use the up and down arrows.
+          With a keyboard, use the up and down arrows, and right for a song’s
+          box.
         </span>
       </p>
-      <ol
-        ref={list}
-        style={{ '--digits': String(songs.length).length } as CSSProperties}
-      >
-        {songs.map((song, index) => (
-          <li className="row row--song" key={song.id}>
-            <SongButton
+      <Numbers value={numbers}>
+        <ol
+          ref={list}
+          style={{ '--digits': String(songs.length).length } as CSSProperties}
+        >
+          {songs.map((song) => (
+            <MixRow
+              key={song.id}
               song={song}
-              number={index + 1}
               hue={hues.get(song.id)}
-              lastFocused={lastFocused}
+              tabStop={tabStop}
+              onTick={onTick}
             />
-          </li>
-        ))}
-      </ol>
+          ))}
+        </ol>
+      </Numbers>
     </div>
   );
 });
+
+type Part = 'song' | 'box';
+
+/** The whole list is one Tab stop: the last song or box she used. */
+interface TabStop {
+  subscribe(listener: () => void): () => void;
+  isAt(song: Song, part: Part): boolean;
+  move(song: Song, part: Part): void;
+}
+
+function createTabStop(player: PlayerStore): TabStop {
+  const last = createStore<{ id: string; part: Part } | undefined>(undefined);
+  return {
+    subscribe(listener) {
+      const stops = [last.subscribe(listener), player.subscribe(listener)];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    isAt({ id }, part) {
+      const { current, songs } = player.get();
+      const at = last.get() ?? { id: (current ?? songs[0])?.id, part: 'song' };
+      return at.id === id && at.part === part;
+    },
+    move({ id }, part) {
+      const before = last.get();
+      if (before?.id !== id || before.part !== part) last.set({ id, part });
+    },
+  };
+}
+
+const useIsTabStop = (tabStop: TabStop, song: Song, part: Part) =>
+  useSyncExternalStore(tabStop.subscribe, () => tabStop.isAt(song, part));
+
+interface RowProps {
+  song: Song;
+  tabStop: TabStop;
+}
+
+const MixRow = memo(function MixRow({
+  hue,
+  onTick,
+  ...row
+}: RowProps & {
+  hue: number | undefined;
+  onTick: SongOrderProps['onTick'];
+}) {
+  const { mix } = useStores();
+  const isOff = useSyncExternalStore(
+    mix.subscribe,
+    () => mix.get().mix?.off.has(row.song.id) ?? false,
+  );
+  return (
+    <li className={`row row--song ${isOff ? 'row--out' : ''}`}>
+      <SongButton {...row} hue={hue} isOff={isOff} />
+      <SongBox {...row} isOff={isOff} onTick={onTick} />
+    </li>
+  );
+});
+
+/** Whether the song is saved. Pressing the song itself only plays it. */
+function SongBox({
+  song,
+  tabStop,
+  isOff,
+  onTick,
+}: RowProps & { isOff: boolean; onTick: SongOrderProps['onTick'] }) {
+  const { mix: store, announce } = useStores();
+  const isSaving = useSyncExternalStore(
+    store.subscribe,
+    () => store.get().isSaving,
+  );
+  const isTabStop = useIsTabStop(tabStop, song, 'box');
+
+  function tick(box: HTMLElement) {
+    // Safari doesn't focus a box that is clicked.
+    tabStop.move(song, 'box');
+    const { mix: before } = store.get();
+    if (isSaving || !before) return;
+    onTick(box);
+    store.setOn(song, isOff);
+    const { mix: after } = store.get();
+    const words = after && tooFewOnWords(after);
+    if (words && words !== tooFewOnWords(before)) announce(words);
+  }
+
+  return (
+    <label className="tick">
+      <input
+        className="check check--quiet"
+        type="checkbox"
+        aria-label={`Include ${song.title}, ${song.artist}`}
+        aria-disabled={isSaving}
+        tabIndex={isTabStop ? 0 : -1}
+        checked={!isOff}
+        onFocus={() => tabStop.move(song, 'box')}
+        onKeyDown={moveFocus}
+        onChange={({ currentTarget }) => tick(currentTarget)}
+      />
+    </label>
+  );
+}
 
 type RowState = 'idle' | 'loading' | 'playing' | 'paused' | 'unplayable';
 
@@ -72,30 +198,18 @@ function rowState({ current, status, unplayable }: PlayerState, id: string) {
   return status;
 }
 
-interface SongButtonProps {
-  song: Song;
-  number: number;
-  hue: number | undefined;
-  /** The ID of the last song she moved to or pressed. */
-  lastFocused: Store<string | undefined>;
-}
-
-const SongButton = memo(function SongButton({
+function SongButton({
   song,
-  number,
   hue,
-  lastFocused,
-}: SongButtonProps) {
+  tabStop,
+  isOff,
+}: RowProps & { hue: number | undefined; isOff: boolean }) {
   const { player } = useStores();
   const state = useSyncExternalStore(
     player.subscribe,
     (): RowState => rowState(player.get(), song.id),
   );
-  const focusedId = useStore(lastFocused);
-  const isTabStop = useSyncExternalStore(player.subscribe, () => {
-    const { current, songs } = player.get();
-    return (focusedId ?? current?.id ?? songs[0]?.id) === song.id;
-  });
+  const isTabStop = useIsTabStop(tabStop, song, 'song');
 
   const isUnplayable = state === 'unplayable';
   const isCurrent = !isUnplayable && state !== 'idle';
@@ -111,24 +225,30 @@ const SongButton = memo(function SongButton({
       tabIndex={isTabStop ? 0 : -1}
       aria-current={isCurrent || undefined}
       aria-disabled={isUnplayable || undefined}
-      onFocus={() => lastFocused.set(song.id)}
+      onFocus={() => tabStop.move(song, 'song')}
       onKeyDown={moveFocus}
       onClick={() => {
         // Safari doesn't focus a button that is clicked.
-        lastFocused.set(song.id);
+        tabStop.move(song, 'song');
         player.press(song);
       }}
     >
       <span className="vh">{isUnplayable ? 'Can’t be played' : action} </span>
       <span className="play__side">
-        <span className="num">{number}</span>
+        {isOff ? (
+          <span className="num" aria-hidden="true">
+            –
+          </span>
+        ) : (
+          <SongNumber song={song} />
+        )}
         <span
           className={`play__mark ${state === 'loading' ? 'play__mark--wait' : ''}`}
         >
           {!isUnplayable && <Icon className="icon" />}
         </span>
       </span>
-      <span className="vh">, </span>
+      {!isOff && <span className="vh">, </span>}
       <Cover
         id={song.albumId ?? song.albumTitle ?? song.id}
         hue={hue}
@@ -136,7 +256,7 @@ const SongButton = memo(function SongButton({
       />
       <span className="row__text">
         <span className="name">{song.title}</span>
-        <span className="vh">, </span>
+        <span className="vh">{isOff ? ', turned off, ' : ', '}</span>
         {isUnplayable ? (
           <span className="sub play__off" aria-hidden="true">
             {/* Keeps the row as tall as it was. */}
@@ -149,12 +269,22 @@ const SongButton = memo(function SongButton({
       </span>
     </button>
   );
-});
+}
 
-/** The whole list is one Tab stop. */
-function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
+function SongNumber({ song }: { song: Song }) {
+  return <span className="num">{useContext(Numbers).get(song.id)}</span>;
+}
+
+/** Up and down stay on the boxes if she is on one. */
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const row = event.currentTarget.closest('li');
+  const isBox = event.currentTarget.matches('.check');
+  if (event.key === (isBox ? 'ArrowLeft' : 'ArrowRight')) {
+    event.preventDefault();
+    row?.querySelector<HTMLElement>(isBox ? '.play' : '.check')?.focus();
+    return;
+  }
   const targets: Record<string, Element | null | undefined> = {
     ArrowUp: row?.previousElementSibling,
     ArrowDown: row?.nextElementSibling,
@@ -163,5 +293,7 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>) {
   };
   if (!(event.key in targets)) return;
   event.preventDefault();
-  targets[event.key]?.querySelector<HTMLElement>('.play')?.focus();
+  targets[event.key]
+    ?.querySelector<HTMLElement>(isBox ? '.check' : '.play')
+    ?.focus();
 }

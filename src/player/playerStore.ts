@@ -17,8 +17,10 @@ export type PlayerMessage =
   | { kind: 'failed'; failure: MusicFailure };
 
 export interface PlayerState {
-  /** What it plays: the mix, in the order shown. */
+  /** The mix, in the order shown. */
   songs: readonly Song[];
+  /** The IDs of songs to pass over, unless she presses one. */
+  off: ReadonlySet<string>;
   /** The song she is on. */
   current: Song | undefined;
   /** `stopped` only without a song. */
@@ -31,9 +33,9 @@ export interface PlayerState {
 export interface PlayerStore extends ReadableStore<PlayerState> {
   /** Plays a song and then those after it, or pauses it, or carries on. */
   press(song: Song): void;
-  /** The main button: the same for the song she is on, or else the first. */
+  /** The main button: the same for the song she is on, or else the first on. */
   toggle(): void;
-  /** To the next song that can be played, or with -1 the one before. */
+  /** To the next song that is on and can be played, or with -1 the one before. */
   skip(step: 1 | -1): void;
   canSkip(step: 1 | -1): boolean;
   pause(): void;
@@ -63,17 +65,23 @@ const ANNOUNCE_MS = 2_000;
 const OFFLINE_MS = 15_000;
 const GIVE_UP_MS = 30_000;
 
-/** Plays the mix. A new order always stops it, so that sound and list agree. */
+type PlayedMix = Pick<PlayerState, 'songs' | 'off'>;
+const noSongs: PlayedMix = { songs: [], off: new Set() };
+
+/**
+ * Plays the mix. A new order always stops it, so that sound and list agree.
+ * Turning a song on or off only changes what comes next.
+ */
 export function createPlayerStore(
   service: Pick<
     MusicService,
     'player' | 'getSignInState' | 'onSignInStateChange'
   >,
-  mix: ReadableStore<{ mix: { songs: readonly Song[] } | undefined }>,
+  mix: ReadableStore<{ mix: PlayedMix | undefined }>,
   { announce, isAppleMobile, isOnline }: PlayerOptions,
 ): PlayerStore {
   const { player } = service;
-  const store = createStore<PlayerState>(startOf(mix.get().mix?.songs ?? []));
+  const store = createStore<PlayerState>(startOf(mix.get().mix ?? noSongs));
   /** Changes with each song she asks for, so that older ones can tell. */
   let attempt: symbol | undefined;
   /** The service has this song, so it can carry on from the same point. */
@@ -92,6 +100,7 @@ export function createPlayerStore(
   const indexOf = (id: string | undefined) =>
     store.get().songs.findIndex((song) => song.id === id);
   const currentIndex = () => indexOf(store.get().current?.id);
+  const isOn = ({ id }: Song) => !store.get().off.has(id);
   const isActive = () =>
     store.get().status === 'loading' || store.get().status === 'playing';
 
@@ -183,6 +192,8 @@ export function createPlayerStore(
     for (let index = from; songs[index]; index += step) {
       const song = songs[index];
       if (!song || store.get().unplayable.has(song.id)) continue;
+      // Only the one she asked for plays while it is off.
+      if (index !== from && !isOn(song)) continue;
       show({ current: song, status: 'loading' });
       wait(song, true);
       try {
@@ -251,10 +262,11 @@ export function createPlayerStore(
     const { songs, unplayable, status } = store.get();
     if (status === 'stopped') return undefined;
     let index = currentIndex() + step;
-    while (songs[index] && unplayable.has(songs[index]?.id ?? '')) {
+    for (let song = songs[index]; song; song = songs[index]) {
+      if (isOn(song) && !unplayable.has(song.id)) return index;
       index += step;
     }
-    return songs[index] ? index : undefined;
+    return undefined;
   }
 
   /** The service went on by itself, passing over what it couldn't play. */
@@ -262,7 +274,7 @@ export function createPlayerStore(
     const { songs, current, status } = store.get();
     if (attempt || status === 'stopped') return;
     if (event.state === 'ended') {
-      noteUnplayable(songs.slice(currentIndex() + 1));
+      noteUnplayable(songs.slice(currentIndex() + 1).filter(isOn));
       finish();
       return;
     }
@@ -270,7 +282,7 @@ export function createPlayerStore(
     const song = songs[index];
     if (!song) return;
     if (song !== current) {
-      noteUnplayable(songs.slice(currentIndex() + 1, index));
+      noteUnplayable(songs.slice(currentIndex() + 1, index).filter(isOn));
       isLoaded = false;
       isUnseen = !isVisible;
     }
@@ -288,13 +300,17 @@ export function createPlayerStore(
   }
 
   function followMix() {
-    const songs = mix.get().mix?.songs ?? [];
-    const { songs: before, status } = store.get();
-    if (songs === before) return;
+    const { songs, off } = mix.get().mix ?? noSongs;
+    const { songs: before, off: wasOff, status } = store.get();
+    if (off !== wasOff) player.passOver(off);
+    if (songs === before) {
+      if (off !== wasOff) show({ off });
+      return;
+    }
     hasJustStopped = isActive();
     if (status !== 'stopped') silence();
     skipped = [];
-    store.set(startOf(songs));
+    store.set(startOf({ songs, off }));
   }
 
   function followSignIn() {
@@ -306,6 +322,7 @@ export function createPlayerStore(
     if (current && isActive()) fail(current, { kind: 'signed-out' });
   }
 
+  player.passOver(store.get().off);
   const stopFollowing = [
     player.onChange(follow),
     mix.subscribe(followMix),
@@ -315,7 +332,10 @@ export function createPlayerStore(
   function toggle() {
     if (isActive()) pause();
     else if (store.get().status === 'paused') void resume();
-    else void start(0);
+    else {
+      const first = store.get().songs.findIndex(isOn);
+      if (first >= 0) void start(first);
+    }
   }
 
   return {
@@ -367,14 +387,15 @@ export function createPlayerStore(
     close() {
       for (const stop of stopFollowing) stop();
       silence();
-      store.set(startOf([]));
+      store.set(startOf(noSongs));
     },
   };
 }
 
-function startOf(songs: readonly Song[]): PlayerState {
+function startOf({ songs, off }: PlayedMix): PlayerState {
   return {
     songs,
+    off,
     current: undefined,
     status: 'stopped',
     unplayable: new Set(),

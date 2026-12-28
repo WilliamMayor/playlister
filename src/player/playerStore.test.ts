@@ -10,11 +10,15 @@ import { createStore, type Store } from '../store.ts';
 import { createPlayerStore, type PlayerStore } from './playerStore.ts';
 
 const song = (id: string) => makeSong({ id, title: `Song ${id}` });
-const mixOf = (...ids: string[]) => ({ mix: { songs: ids.map(song) } });
+const mixOf = (...ids: string[]) => ({
+  mix: { songs: ids.map(song), off: new Set<string>() },
+});
 const unplayable: MusicFailure = { kind: 'unplayable' };
 
 let service: FakeMusicService;
-let mix: Store<{ mix: { songs: readonly Song[] } | undefined }>;
+let mix: Store<{
+  mix: { songs: readonly Song[]; off: ReadonlySet<string> } | undefined;
+}>;
 let player: PlayerStore;
 let announce: ReturnType<typeof vi.fn<(text: string) => void>>;
 let isOnline: boolean;
@@ -532,5 +536,110 @@ describe('on an iPhone', () => {
     service.player.emit({ state: 'paused', songId: 'b' });
     player.setVisible(true);
     expect(player.get().message).toBeUndefined();
+  });
+});
+
+describe('songs that are off', () => {
+  function turnOff(...ids: string[]) {
+    const { songs = [] } = mix.get().mix ?? {};
+    mix.set({ mix: { songs, off: new Set(ids) } });
+  }
+
+  it('are passed over without a message, and the music carries on', async () => {
+    await press(0);
+    turnOff('b', 'c');
+    expect(now()).toBe('a playing');
+    expect(player.tellStopped('Fine.')).toBe('Fine.');
+    service.player.finishSong();
+    expect(now()).toBe('d playing');
+    expect(player.get().message).toBeUndefined();
+    expect(player.get().unplayable.size).toBe(0);
+  });
+
+  it('play when she presses them, then the next that is on', async () => {
+    turnOff('b', 'c');
+    await press(1);
+    expect(now()).toBe('b playing');
+    service.player.finishSong();
+    expect(now()).toBe('d playing');
+  });
+
+  it('are passed over by Next and Previous', async () => {
+    turnOff('b', 'c');
+    await press(0);
+    player.skip(1);
+    await settle();
+    expect(now()).toBe('d playing');
+    player.skip(-1);
+    await settle();
+    expect(now()).toBe('a playing');
+  });
+
+  it('do not stop when turned off while playing', async () => {
+    await press(1);
+    turnOff('b');
+    expect(now()).toBe('b playing');
+    player.toggle();
+    player.toggle();
+    await settle();
+    expect(now()).toBe('b playing');
+    player.skip(1);
+    await settle();
+    expect(now()).toBe('c playing');
+  });
+
+  it('leave nothing to skip to, and the mix ends', async () => {
+    await press(1);
+    turnOff('a', 'c', 'd');
+    expect(player.canSkip(1)).toBe(false);
+    expect(player.canSkip(-1)).toBe(false);
+    service.player.finishSong();
+    expect(now()).toBe('stopped');
+    expect(player.get().message).toBeUndefined();
+    expect(announce).toHaveBeenLastCalledWith('That’s the end of the mix.');
+  });
+
+  it('are not where the mix starts', async () => {
+    turnOff('a');
+    player.toggle();
+    await settle();
+    expect(now()).toBe('b playing');
+  });
+
+  it('play nothing from the start if they are all off', async () => {
+    turnOff('a', 'b', 'c', 'd');
+    player.toggle();
+    await settle();
+    expect(now()).toBe('stopped');
+    expect(service.player.asked).toEqual([]);
+    await press(2);
+    expect(now()).toBe('c playing');
+  });
+
+  it('are not tried in place of one that can’t be played', async () => {
+    service.player.failures = { b: unplayable };
+    turnOff('c');
+    await press(1);
+    expect(now()).toBe('d playing');
+    expect(service.player.asked.map(([first]) => first)).toEqual(['b', 'd']);
+  });
+
+  it('are still off in a new order', async () => {
+    mix.set({ mix: { songs: ['b', 'a', 'c'].map(song), off: new Set(['c']) } });
+    await press(1);
+    service.player.finishSong();
+    expect(now()).toBe('stopped');
+  });
+
+  it('are known from the beginning', async () => {
+    turnOff('b');
+    player = createPlayerStore(service, mix, {
+      announce,
+      isAppleMobile: false,
+      isOnline: () => true,
+    });
+    await press(0);
+    service.player.finishSong();
+    expect(now()).toBe('c playing');
   });
 });

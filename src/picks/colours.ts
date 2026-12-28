@@ -18,7 +18,13 @@ export function colourPicks(picked: readonly Song[]): PickColours {
   return colourAlbums(groups.map((group) => group.songs));
 }
 
-/** Takes each album's songs, with a song that has no album on its own. */
+export const hasAlbum = ({ albumId, albumTitle }: Song) =>
+  Boolean(albumId || albumTitle);
+
+/**
+ * Takes each album's songs, with a song that has no album on its own. An empty
+ * list stands for an album, and uses up a colour.
+ */
 export function colourAlbums(
   groups: readonly (readonly Song[])[],
 ): PickColours {
@@ -27,10 +33,8 @@ export function colourAlbums(
   const albums = new Map<string, number>();
   let used = 0;
   for (const group of groups) {
-    const hasAlbum = group.some(
-      ({ albumId, albumTitle }) => albumId || albumTitle,
-    );
-    const hue = hasAlbum ? (200 + 137.5 * used++) % 360 : undefined;
+    const isAlbum = group.length === 0 || group.some(hasAlbum);
+    const hue = isAlbum ? (200 + 137.5 * used++) % 360 : undefined;
     for (const { id, albumId } of group) {
       bars.push(hue);
       if (hue === undefined) continue;

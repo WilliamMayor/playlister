@@ -42,6 +42,12 @@ export interface MusicPlayer {
    * may block the sound.
    */
   play(songs: readonly Song[]): Promise<void>;
+  /**
+   * Songs to leave out from now on, by ID, in place of any given before. It
+   * goes past them without a word. The song it is on carries on, and `play`
+   * still plays its first song.
+   */
+  passOver(songIds: ReadonlySet<string>): void;
   pause(): void;
   /**
    * Carries on from the same point after `pause`. If it rejects as `unknown`,

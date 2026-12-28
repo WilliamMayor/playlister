@@ -570,6 +570,11 @@ main {
 .play--off .name {
   color: var(--color-text-muted);
 }
+/* Turned off in the mix: crossed out, with an empty box. The cover never changes. */
+.row--out .name {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
 .album .name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -643,6 +648,9 @@ a.name:hover {
   text-align: start;
   transition: background var(--duration-quick);
 }
+.row--song .play {
+  margin-inline-end: 0;
+}
 .play:hover {
   background: var(--color-sunk);
 }
@@ -704,6 +712,19 @@ a.name:hover {
   position: absolute;
   inset: 0 auto auto 0;
 }
+/* The label is the target: 44px wide and the whole height of the row. The box is
+   on the page margin, so the target reaches past it. */
+.tick {
+  isolation: isolate; /* keeps the box under what sticks to the window */
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  margin-inline-end: calc((1.5rem - var(--target)) / 2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
 /* Always read out, and shown where there is likely to be a keyboard */
 @media not ((hover: hover) and (pointer: fine)) {
   .keys {
@@ -722,6 +743,9 @@ a.name:hover {
   }
   .play[aria-current] {
     border-inline-start-color: Highlight;
+  }
+  .play[aria-disabled="true"] .name {
+    color: GrayText;
   }
 }
 
@@ -875,6 +899,23 @@ progress {
 .check[type="radio"][aria-disabled="true"]:checked::after {
   background: var(--color-text-muted);
 }
+/* Outlined, not filled: there is one beside every song */
+.check--quiet:checked {
+  border-color: var(--color-control);
+  background: var(--color-surface);
+}
+.check--quiet:checked::after {
+  border-color: var(--color-accent);
+}
+.tick:hover .check--quiet:not([aria-disabled="true"]) {
+  border-color: var(--color-text);
+}
+.check--quiet[aria-disabled="true"] {
+  background: var(--color-sunk);
+}
+.check--quiet[aria-disabled="true"]::after {
+  border-color: var(--color-text-muted);
+}
 @media (forced-colors: active) {
   .check {
     appearance: auto;
@@ -916,6 +957,10 @@ progress {
 .tray .btns .btn {
   flex: 1 1 8rem;
   padding-inline: var(--space-2);
+}
+.tray__line {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
 }
 /* The player: first in the tray, above its buttons */
 .player {
@@ -986,6 +1031,13 @@ progress {
 }
 .note > .add {
   margin: calc(-1 * var(--space-2));
+}
+.player__start[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.player__start[aria-disabled="true"] .add {
+  color: inherit;
 }
 .tray .note .btn {
   flex: none;

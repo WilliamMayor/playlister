@@ -18,6 +18,7 @@ import {
   type Picks,
   pickedSongsOnAlbum,
   removeSongs,
+  setOff,
   withAlbum,
 } from './picks.ts';
 import { loadPicks, type PicksStorage, savePicks } from './storedPicks.ts';
@@ -97,6 +98,8 @@ export interface PicksStore extends ReadableStore<PicksState> {
     onUndo: () => void,
   ): void;
   removeRow(row: PickRow): void;
+  /** Turns songs off in the mix, or back on. Says nothing. */
+  setOff(songIds: readonly string[], isOff: boolean): void;
   /**
    * Also stops albums and playlists still loading. Set `outlivesScreen` if the screen is about
    * to change, so that Undo is offered on the next one.
@@ -317,6 +320,9 @@ export function createPicksStore(
       const picks = removeSongs(store.get().picks, songIds);
       change(picks, `Removed “${name}”`);
     },
+    setOff(songIds, isOff) {
+      setPicks(setOff(store.get().picks, songIds, isOff));
+    },
     clear(options) {
       stopAddingAll();
       const { picks } = store.get();
@@ -332,8 +338,14 @@ export function createPicksStore(
       if (notice === playlistNotice && playlistAdd?.state === 'added') {
         update({ playlistAdd: undefined });
       }
-      const undone = { ...picks, items: notice.undo };
       const { onUndo } = notice;
+      // Songs she has turned on or off since stay that way, unless these are
+      // other picks altogether.
+      const latest = new Map(picks.items.map((pick) => [pick.song.id, pick]));
+      const items = onUndo
+        ? notice.undo
+        : notice.undo.map((pick) => latest.get(pick.song.id) ?? pick);
+      const undone = { ...picks, items };
       // More to put back means going back to the screen it was changed on.
       setPicks(undone, {
         notice: { text: 'Put back', ...(onUndo && { outlivesScreen: true }) },

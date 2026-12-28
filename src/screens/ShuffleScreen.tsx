@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { tooFewWords } from '../mix/leftOut.ts';
 import {
@@ -8,6 +8,7 @@ import {
   hasTooFew,
   type Mix,
   mixHues,
+  tooFewOnWords,
 } from '../mix/mix.ts';
 import type { MissingMusic } from '../mix/mixStore.ts';
 import { saveFailureWords } from '../mix/saveFailureWords.ts';
@@ -23,6 +24,7 @@ import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
 import { ShuffleMethodChoices } from '../ui/ShuffleMethodChoices.tsx';
 import { SongOrder } from '../ui/SongOrder.tsx';
 import { useGlide } from '../ui/useGlide.ts';
+import { useKeepPlace } from '../ui/useKeepPlace.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
   const { mix: store, player, announce } = useStores();
@@ -31,9 +33,28 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
   const [needsName, setNeedsName] = useState(false);
   const isNameMissing = needsName && !name.trim();
   const isTooFew = hasTooFew(mix);
+  const tooFewOn = tooFewOnWords(mix);
+  // When she turns a song on or off, its row is drawn first, and whatever
+  // depends on the whole list a moment later.
+  const deferred = useDeferredValue(mix);
+  const drawn = deferred.songs === mix.songs ? deferred : mix;
+  const holdPlace = useKeepPlace(mix, drawn);
+
+  function shuffle() {
+    if (tooFewOn) {
+      announce(tooFewOn);
+      return;
+    }
+    store.shuffle();
+    announce(player.tellStopped('Shuffled again'));
+  }
 
   function save() {
     if (isSaving) return;
+    if (tooFewOn) {
+      announce(tooFewOn);
+      return;
+    }
     // Drawn before the box gets focus, so that the reason is read out with it.
     flushSync(() => setNeedsName(true));
     if (name.trim()) store.save();
@@ -51,10 +72,10 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
           <h1 tabIndex={-1}>
             {isTooFew ? 'Not enough songs for a mix' : 'Here’s your mix'}
           </h1>
-          {isTooFew ? <TooFew mix={mix} /> : <Summary mix={mix} />}
+          {isTooFew ? <TooFew mix={mix} /> : <Summary mix={drawn} />}
           {/* Outside both, or it would be announced again, over their news. */}
           <ReshuffleLeftOut />
-          {!isTooFew && <MostlyOneAlbum mix={mix} />}
+          {!isTooFew && <MostlyOneAlbum mix={drawn} />}
           <SaveProblem />
           {!isTooFew && (
             <div className="stack stack--1">
@@ -92,18 +113,22 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
           {!isTooFew && <ShuffleMethodChoices mix={mix} />}
           <LeaveOutChoices mix={mix} />
         </div>
-        <LeftOutList mix={mix} />
+        <LeftOutList mix={drawn} />
         {!isTooFew && (
           <PlayerTray hasList>
+            {tooFewOn && (
+              <p className="tray__line" id="too-few-on">
+                {tooFewOn}
+              </p>
+            )}
             <section className="btns" aria-label="Save">
               {!isSaving && (
                 <button
                   className="btn"
                   type="button"
-                  onClick={() => {
-                    store.shuffle();
-                    announce(player.tellStopped('Shuffled again'));
-                  }}
+                  aria-disabled={tooFewOn !== undefined}
+                  aria-describedby={tooFewOn && 'too-few-on'}
+                  onClick={shuffle}
                 >
                   Shuffle again
                 </button>
@@ -111,7 +136,8 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
               <button
                 className="btn btn--primary"
                 type="button"
-                aria-disabled={isSaving}
+                aria-disabled={isSaving || tooFewOn !== undefined}
+                aria-describedby={tooFewOn && 'too-few-on'}
                 onClick={save}
               >
                 {isSaving ? 'Saving…' : 'Save playlist'}
@@ -119,7 +145,7 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
             </section>
           </PlayerTray>
         )}
-        {!isTooFew && <SongOrder mix={mix} />}
+        {!isTooFew && <SongOrder mix={drawn} onTick={holdPlace} />}
       </div>
     </>
   );
@@ -128,15 +154,15 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
 /** Not redrawn as she types a name: there can be hundreds of songs. */
 const Summary = memo(function Summary({ mix }: { mix: Mix }) {
   const strip = useRef<HTMLDivElement>(null);
-  useGlide(strip, mix);
+  useGlide(strip, mix.songs);
   const hues = mixHues(mix);
   return (
     <>
       <p>{describeMix(mix)}</p>
       <MixStrip
         ref={strip}
-        hues={mix.songs.map(({ id }) => hues.get(id))}
-        keys={mix.songs.map(({ id }) => id)}
+        hues={mix.on.map(({ id }) => hues.get(id))}
+        keys={mix.on.map(({ id }) => id)}
       />
       {isAppleMobile(navigator) && (
         <p className="small">

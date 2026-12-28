@@ -65,10 +65,11 @@ const isOptionalNumber = (value: unknown) =>
 
 function isPick(value: unknown): value is Pick {
   if (!isRecord(value) || !isSong(value.song)) return false;
-  const { playlist } = value;
+  const { playlist, isOff } = value;
   return (
-    playlist === undefined ||
-    (isRecord(playlist) && isString(playlist.id) && isString(playlist.name))
+    (isOff === undefined || typeof isOff === 'boolean') &&
+    (playlist === undefined ||
+      (isRecord(playlist) && isString(playlist.id) && isString(playlist.name)))
   );
 }
 

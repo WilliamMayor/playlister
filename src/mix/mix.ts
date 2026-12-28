@@ -1,5 +1,6 @@
 import type { Song } from '../music/types.ts';
-import { colourAlbums } from '../picks/colours.ts';
+import { colourAlbums, hasAlbum } from '../picks/colours.ts';
+import type { Pick as Picked } from '../picks/picks.ts';
 import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
 import { type ShuffleMethod, shuffleSongs } from '../shuffle/shuffle.ts';
@@ -14,10 +15,22 @@ export interface LeaveOut {
 
 export const leaveNothingOut: LeaveOut = { live: false, covers: false };
 
-/** An order for her picks. It never changes: shuffling again makes another. */
+/**
+ * An order for her picks. It never changes: shuffling again makes another, and
+ * turning a song on or off makes one with the same `songs`.
+ */
 export interface Mix {
-  /** In the order shown, which is the order saved. */
+  /** In the order shown, including any that are off. */
   songs: readonly Song[];
+  /**
+   * What is saved: the songs that are on, in the same order. The same list as
+   * `songs` if they all are, and the same as before if nothing has changed.
+   */
+  on: readonly Song[];
+  /** The IDs of songs she has turned off. */
+  off: ReadonlySet<string>;
+  /** Those that were off when this order was made, which it put at the end. */
+  startedOff: readonly string[];
   /** The same songs, grouped by album. */
   albums: readonly (readonly Song[])[];
   duplicates: readonly Duplicate[];
@@ -45,19 +58,27 @@ export function shuffleMix(
   leaveOut: LeaveOut,
   method: ShuffleMethod,
   previous?: Mix,
+  off: ReadonlySet<string> = new Set(),
 ): Mix {
   // Before removing repeats. Otherwise a live copy could stand in for the studio
   // one, then be left out itself.
   const { wanted, live, covers } = sortSongs(picked, leaveOut);
-  let result = shuffleSongs(wanted, random, method);
+  let result = shuffleSongs(wanted, random, method, off);
   for (let tries = 1; tries < MAX_TRIES; tries++) {
-    const isRepeat = isSameOrder(result.songs, previous?.songs);
+    const isRepeat = isSameOrder(result.songs, previous?.on);
     if (!isRepeat && !isAsPicked(result.songs)) break;
-    const next = shuffleSongs(wanted, random, method);
-    if (isRepeat || !isSameOrder(next.songs, previous?.songs)) result = next;
+    const next = shuffleSongs(wanted, random, method, off);
+    if (isRepeat || !isSameOrder(next.songs, previous?.on)) result = next;
   }
+  const places = new Map(previous?.songs.map(({ id }, index) => [id, index]));
+  const placeOf = ({ id }: Song) => places.get(id) ?? places.size;
+  const left = result.off.sort((a, b) => placeOf(a) - placeOf(b));
+  const leftIds = left.map(({ id }) => id);
   return {
-    songs: result.songs,
+    songs: left.length > 0 ? [...result.songs, ...left] : result.songs,
+    on: result.songs,
+    off: new Set(leftIds),
+    startedOff: leftIds,
     albums: result.albums.map(({ songs }) => songs),
     duplicates: result.duplicates,
     live,
@@ -98,15 +119,49 @@ export function updateMix(
   leaveOut: LeaveOut,
   method: ShuffleMethod,
   previous: Mix,
+  off?: ReadonlySet<string>,
 ): Mix {
-  const mix = shuffleMix(picked, random, leaveOut, method, previous);
+  const mix = shuffleMix(picked, random, leaveOut, method, previous, off);
   const before = new Set(previous.songs.map(({ id }) => id));
   const isSame =
     method === previous.method &&
     mix.songs.length === before.size &&
     mix.songs.every(({ id }) => before.has(id));
-  const { songs, albums } = previous;
-  return isSame ? { ...mix, songs, albums } : mix;
+  if (!isSame) return mix;
+  const { songs, albums, on, off: wasOff, startedOff } = previous;
+  const kept = { ...mix, songs, albums, on, off: wasOff, startedOff };
+  return turnOff(kept, mix.off);
+}
+
+/** The same order with only these songs off, or `mix` itself if they are. */
+export function turnOff(mix: Mix, ids: ReadonlySet<string>): Mix {
+  const { songs } = mix;
+  const off = new Set(songs.map(({ id }) => id).filter((id) => ids.has(id)));
+  if (off.size === mix.off.size && [...off].every((id) => mix.off.has(id))) {
+    return mix;
+  }
+  const on = off.size > 0 ? songs.filter(({ id }) => !off.has(id)) : songs;
+  return { ...mix, on, off };
+}
+
+/** The IDs of a song in the mix and of its copies, which are off if it is. */
+export function copyIds({ duplicates }: Mix, { id }: Song): string[] {
+  const copies = duplicates.filter(({ duplicateOf }) => duplicateOf.id === id);
+  return [id, ...copies.map(({ song }) => song.id)];
+}
+
+/**
+ * Turns songs on or off to match her picks. A song that has just left them
+ * stays as it was, because the mix she can see still has it.
+ */
+export function matchPicks(mix: Mix, picks: readonly Picked[]): Mix {
+  const picked = new Map(picks.map(({ song, isOff }) => [song.id, isOff]));
+  const off = new Set([...mix.off].filter((id) => !picked.has(id)));
+  for (const [id, isOff] of picked) if (isOff) off.add(id);
+  for (const { song, duplicateOf } of mix.duplicates) {
+    if (off.has(song.id)) off.add(duplicateOf.id);
+  }
+  return turnOff(mix, off);
 }
 
 /**
@@ -115,6 +170,14 @@ export function updateMix(
  */
 export function hasTooFew({ songs, live, covers }: Mix): boolean {
   return songs.length < 2 && live.length + covers.length > 0;
+}
+
+/** For a mix with too few songs on to save, because she turned others off. */
+export function tooFewOnWords({ on, off }: Mix): string | undefined {
+  if (off.size === 0 || on.length >= 2) return undefined;
+  const [only] = on;
+  const now = only ? `Only “${only.title}” is on.` : 'Every song is off.';
+  return `${now} A mix needs at least two songs.`;
 }
 
 function isSameOrder(songs: readonly Song[], others?: readonly Song[]) {
@@ -131,8 +194,22 @@ export function mixHues({
   return colourAlbums(albums).songs;
 }
 
+/**
+ * The songs saved, grouped by album. An album with none left keeps its place, so
+ * that the others keep their colours.
+ */
+export function savedAlbums({ albums, off }: Mix): Mix['albums'] {
+  return withoutOff(albums, off).filter(
+    (songs, index) => songs.length > 0 || albums[index]?.some(hasAlbum),
+  );
+}
+
+function withoutOff(albums: Mix['albums'], off: ReadonlySet<string>) {
+  return albums.map((songs) => songs.filter(({ id }) => !off.has(id)));
+}
+
 /** The fewest places between two songs from one album. Infinite if none has two. */
-function smallestGap({ songs, albums }: Mix): number {
+function smallestGap(songs: readonly Song[], albums: Mix['albums']): number {
   const places = new Map(songs.map(({ id }, index) => [id, index]));
   let smallest = Number.POSITIVE_INFINITY;
   for (const album of albums) {
@@ -146,13 +223,44 @@ function smallestGap({ songs, albums }: Mix): number {
   return smallest;
 }
 
-/** Only promises what is true of this order. */
+/** What is true of the order with only these songs off. */
+function describeSpacing(mix: Mix, off: ReadonlySet<string>) {
+  const songs = mix.songs.filter(({ id }) => !off.has(id));
+  const albums = withoutOff(mix.albums, off);
+  const largest = albums.reduce((a, b) => (b.length > a.length ? b : a), []);
+  return {
+    gap: smallestGap(songs, albums),
+    albumCount: albums.filter(({ length }) => length > 0).length,
+    largest: albums.indexOf(largest),
+    isMostlyOne: largest.length * 2 > songs.length,
+  };
+}
+
+/** Only promises what is true of this order, for the songs that are on. */
 export function describeMix(mix: Mix): string {
-  const total = count(mix.songs.length, 'song');
-  if (mix.songs.length < 2) return `${total}.`;
-  if (mix.albums.length === 1) return `${total} from one album, mixed.`;
-  const gap = smallestGap(mix);
-  if (gap === 1 || gap === Number.POSITIVE_INFINITY) return `${total}, mixed.`;
+  const off = mix.off.size;
+  if (off === 0) return describeOrder(mix);
+  if (mix.on.length === 0) return 'Every song is turned off.';
+  return `${describeOrder(mix)} ${off.toLocaleString('en-GB')} more ${
+    off === 1
+      ? 'is turned off, so it won’t be saved.'
+      : 'are turned off, so they won’t be saved.'
+  }`;
+}
+
+function describeOrder(mix: Mix): string {
+  const total = count(mix.on.length, 'song');
+  if (mix.on.length < 2) return `${total}.`;
+  const { gap, albumCount, isMostlyOne } = describeSpacing(mix, mix.off);
+  if (albumCount === 1) return `${total} from one album, mixed.`;
+  if (gap === Number.POSITIVE_INFINITY) return `${total}, mixed.`;
+  if (gap === 1) {
+    const canSpread =
+      mix.method === 'spread' &&
+      !isMostlyOne &&
+      describeSpacing(mix, new Set(mix.startedOff)).gap > 1;
+    return `${total}, mixed.${canSpread ? ' Some from the same album are now together. Shuffle again to spread them out.' : ''}`;
+  }
   return gap === 2
     ? `${total}. Songs from the same album are never next to each other.`
     : `${total}. Songs from the same album are always at least ${gap} apart.`;
@@ -162,13 +270,20 @@ export function describeMix(mix: Mix): string {
  * The album with so many of the songs that some had to go side by side. Spreading
  * songs out only does that to one with more than half of them. A completely
  * random order can do it to any album, so then there is none to name.
+ *
+ * Turning songs off can end this, but not start it: `describeMix` says instead
+ * that shuffling again would help.
  */
 export function crowdedAlbum(mix: Mix): string | undefined {
   if (mix.method === 'random') return undefined;
-  if (mix.albums.length < 2 || smallestGap(mix) > 1) return undefined;
-  const largest = mix.albums.reduce((a, b) => (b.length > a.length ? b : a));
+  const made = describeSpacing(mix, new Set(mix.startedOff));
+  if (made.albumCount < 2 || made.gap > 1) return undefined;
+  const now = describeSpacing(mix, mix.off);
+  if (now.albumCount < 2 || now.gap > 1) return undefined;
+  if (now.largest !== made.largest || !now.isMostlyOne) return undefined;
   return (
-    largest.find(({ albumTitle }) => albumTitle)?.albumTitle ?? 'one album'
+    mix.albums[now.largest]?.find(({ albumTitle }) => albumTitle)?.albumTitle ??
+    'one album'
   );
 }
 

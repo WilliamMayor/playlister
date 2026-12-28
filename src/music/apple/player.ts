@@ -58,6 +58,8 @@ export function createApplePlayer(session: Session): MusicPlayer {
   const listeners = new Set<(event: PlayerEvent) => void>();
   /** Songs Apple won't put in a queue. */
   const refused = new Set<string>();
+  /** Songs she doesn't want to hear, unless she asks for one. */
+  let passedOver: ReadonlySet<string> = new Set();
   let kit: MusicKitInstance | undefined;
   /** Everything to play, in order. */
   let order: readonly string[] = [];
@@ -172,10 +174,16 @@ export function createApplePlayer(session: Session): MusicPlayer {
     for (const id of asked) if (!queued.has(id)) refused.add(id);
   }
 
+  const isWanted = (id: string) => !refused.has(id) && !passedOver.has(id);
+
+  /** What the queue should have. The first is the song she is on, or asked for. */
+  const findWanted = (rest: readonly string[]) =>
+    rest.filter((id, index) => (index ? isWanted(id) : !refused.has(id)));
+
   function isQueued(music: MusicKitInstance, rest: readonly string[]) {
     const queued = queuedIds(music);
     const start = queued.indexOf(rest[0] ?? '');
-    const wanted = rest.filter((id) => !refused.has(id));
+    const wanted = findWanted(rest);
     return (
       start >= 0 &&
       queued.slice(start).every((id, index) => id === wanted[index])
@@ -202,7 +210,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
   ) {
     const [first = ''] = rest;
     while (run === mine && !refused.has(first)) {
-      const batch = rest.filter((id) => !refused.has(id)).slice(0, BATCH);
+      const batch = findWanted(rest).slice(0, BATCH);
       try {
         await lookUp(async () => {
           if (run !== mine) return;
@@ -224,8 +232,15 @@ export function createApplePlayer(session: Session): MusicPlayer {
     }
   }
 
-  /** Starts the first of these. Resolves early if something else took over. */
-  async function begin(rest: readonly string[], mine: symbol) {
+  /**
+   * Starts the first of these. Resolves early if something else took over.
+   * `isStillWanted` is asked once it is ready, as looking it up can take a while.
+   */
+  async function begin(
+    rest: readonly string[],
+    mine: symbol,
+    isStillWanted = () => true,
+  ) {
     const [first = ''] = rest;
     isStarting = true;
     isPaused = false;
@@ -248,7 +263,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
         seen = lateQueues;
         await subscription;
         if (run !== mine) return;
-        if (refused.has(first)) {
+        if (refused.has(first) || !isStillWanted()) {
           throw new MusicServiceError({ kind: 'unplayable' });
         }
         isPreview = false;
@@ -302,9 +317,12 @@ export function createApplePlayer(session: Session): MusicPlayer {
     run = mine;
     // Nothing can be heard, and looking songs up may take a while.
     if (currentId) tell('loading', currentId);
+    const before = currentId;
     for (const [index, id] of rest.entries()) {
+      const isStillWanted = () => id === before || !passedOver.has(id);
+      if (!isStillWanted()) continue;
       try {
-        await begin(rest.slice(index), mine);
+        await begin(rest.slice(index), mine, isStillWanted);
         if (run === mine) {
           report();
           void extend();
@@ -380,9 +398,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
     const left = queued.length - 1 - queued.indexOf(currentId ?? '');
     // Out of step, it is looked up afresh once it reaches the wrong song.
     if (left > FEW_LEFT || !isInStep(music)) return [];
-    return after(queued.at(-1))
-      .filter((id) => !refused.has(id))
-      .slice(0, BATCH);
+    return after(queued.at(-1)).filter(isWanted).slice(0, BATCH);
   }
 
   async function extend() {
@@ -435,9 +451,10 @@ export function createApplePlayer(session: Session): MusicPlayer {
       if (item.playbackType === PREVIEW) guardAgainstPreview();
       if (isStarting) return;
       const rest = after(currentId);
-      const next = rest.find((id) => !refused.has(id));
+      const next = rest.find(isWanted);
       if (item.id !== currentId && item.id !== next && !isInStep(music)) {
-        // An abandoned lookup added this song. It will start, even after a stop.
+        // An abandoned lookup added this song, or she has changed which to pass
+        // over since it was queued. It will start, even after a stop.
         music.volume = 0;
         void carryOn(rest);
         return;
@@ -490,6 +507,12 @@ export function createApplePlayer(session: Session): MusicPlayer {
       if (run !== mine) return;
       report();
       void extend();
+    },
+    passOver(songIds) {
+      passedOver = songIds;
+      // What is queued is put right when a wrong song comes up. Doing so now
+      // would interrupt this one.
+      if (!isStarting) void extend();
     },
     pause() {
       if (isStarting) {
