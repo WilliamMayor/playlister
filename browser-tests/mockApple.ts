@@ -93,6 +93,29 @@ const june = {
   attributes: { name: 'June & the Lanterns' },
 };
 
+/**
+ * New artists for related songs, each like the artists named. The first is a
+ * poor match: Apple lists it for all of hers, but its own list has none of them.
+ */
+const newArtists = [
+  { name: 'Everywhere Famous', like: [] },
+  { name: 'Saltmarsh Radio', like: ['The Paper Kites Club', 'Oslo Parade'] },
+  { name: 'Copper Finch', like: ['June & the Lanterns', 'Marla Quinn'] },
+  { name: 'The Tin Weather', like: ['The Paper Kites Club'] },
+  { name: 'Hattie Vale', like: ['June & the Lanterns'] },
+  { name: 'Neon Allotment', like: ['Marla Quinn'] },
+  { name: 'Last Tram Home', like: ['Oslo Parade'] },
+  { name: 'Pebble Orchestra', like: ['The Paper Kites Club'] },
+  { name: 'Moth & Ember', like: ['June & the Lanterns'] },
+  { name: 'Disco Pantry', like: ['Marla Quinn'] },
+  { name: 'Fjord Motel', like: ['Oslo Parade'] },
+  { name: 'Small Hours Society', like: ['The Subscribers'] },
+  { name: 'Lantern Moths', like: ['June & the Lanterns'] },
+  { name: 'Greta Holloway', like: ['The Paper Kites Club'] },
+  { name: 'Velvet Teapot', like: ['Marla Quinn'] },
+  { name: 'Northern Platform', like: ['Oslo Parade'] },
+].map((artist, index) => ({ ...artist, id: String(5000 + index) }));
+
 const albumItem = ({ id, title, artist, songs }: MockAlbum) => ({
   id: String(id),
   type: 'albums',
@@ -193,7 +216,86 @@ function search(term: string, unplayable: number[]) {
   };
 }
 
+const artistIdOf = (name: string) =>
+  name === june.attributes.name
+    ? june.id
+    : String(
+        100 + albums.concat(realAlbum).findIndex((a) => a.artist === name),
+      );
+
+const artistItem = (id: string, name: string) => ({
+  id,
+  type: 'artists',
+  attributes: { name },
+});
+
+/** Six songs each. The third by Hattie Vale, 500403, is a live recording. */
+function newSongItems({ id, name }: (typeof newArtists)[number]) {
+  return Array.from({ length: 6 }, (_, index) => {
+    const songId = `${id}0${index + 1}`;
+    const isLive = songId === '500403';
+    return {
+      id: songId,
+      type: 'songs',
+      attributes: {
+        name: `${name} Song ${index + 1}${isLive ? ' (Live)' : ''}`,
+        artistName: name,
+        albumName: `Introducing ${name}`,
+        discNumber: 1,
+        trackNumber: index + 1,
+        url: `https://music.apple.com/gb/album/x/${id}?i=${songId}`,
+        playParams: { id: songId, kind: 'song' },
+      },
+    };
+  });
+}
+
+/** The requests made to find related songs, which ask by ID. */
+function lookUp(url: URL, ids: string[]): object {
+  if (url.pathname.endsWith('/songs')) {
+    const known = [
+      ...[...albums, postcards].flatMap(songItems),
+      ...realSongs([]),
+    ];
+    return {
+      data: known
+        .filter(({ id }) => ids.includes(id))
+        .map((song) => {
+          const { artistName } = song.attributes;
+          const artist = artistItem(artistIdOf(artistName), artistName);
+          return { ...song, relationships: { artists: { data: [artist] } } };
+        }),
+    };
+  }
+  const hers = [...new Set([...albums, realAlbum].map(({ artist }) => artist))];
+  return {
+    data: [
+      ...newArtists.map((artist) => ({
+        ...artistItem(artist.id, artist.name),
+        views: {
+          'similar-artists': {
+            data: artist.like.map((name) => artistItem(artistIdOf(name), name)),
+          },
+          'top-songs': { data: newSongItems(artist) },
+        },
+      })),
+      ...hers.map((name) => ({
+        ...artistItem(artistIdOf(name), name),
+        views: {
+          'similar-artists': {
+            data: newArtists
+              .filter(({ like }) => !like.length || like.includes(name))
+              .map((artist) => artistItem(artist.id, artist.name)),
+          },
+        },
+      })),
+    ].filter(({ id }) => ids.includes(id)),
+  };
+}
+
 function usualReply(url: URL, unplayable: number[]): object {
+  const ids = url.searchParams.get('ids');
+  if (ids) return lookUp(url, ids.split(','));
   const [, kind, id, part] =
     /\/(albums|artists|playlists)(?:\/([^/]+)(?:\/(\w+))?)?$/.exec(
       url.pathname,

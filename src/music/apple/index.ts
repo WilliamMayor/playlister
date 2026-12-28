@@ -8,16 +8,15 @@ import {
   toPlaylist,
   toSong,
 } from './convert.ts';
+import { findRelatedSongs } from './related.ts';
 import { savePlaylist } from './save.ts';
 import {
+  CATALOG,
   createSession,
   LIBRARY_PLAYLISTS,
   type Params,
   statusOf,
 } from './session.ts';
-
-/** MusicKit fills in her country. */
-const CATALOG = '/v1/catalog/{{storefrontId}}';
 
 interface Page {
   data?: Resource[];
@@ -102,6 +101,10 @@ export function createAppleMusicService(developerToken: string): MusicService {
         .filter(({ type }) => type === 'songs') // Not music videos.
         .map((track) => ({ ...toSong(track), albumId }));
     },
+
+    // https://developer.apple.com/documentation/applemusicapi/artists/views-data.dictionary
+    getRelatedSongs: (songs, max, random, options) =>
+      findRelatedSongs(session, songs, max, random, options),
 
     // https://developer.apple.com/documentation/applemusicapi/get-all-library-playlists
     async getLibraryPlaylists(options) {

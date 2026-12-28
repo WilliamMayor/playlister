@@ -1,3 +1,4 @@
+import { shuffled } from '../shuffle/random.ts';
 import { type MusicFailure, MusicServiceError } from './errors.ts';
 import type {
   ListOptions,
@@ -21,6 +22,8 @@ export interface FakeMusicData {
   albums?: Album[];
   /** Belong to the album whose ID matches `albumId`. */
   songs?: Song[];
+  /** What getRelatedSongs chooses from, best first. */
+  related?: Song[];
   playlists?: (PlaylistSongs & { playlist: Playlist })[];
 }
 
@@ -40,7 +43,7 @@ export function makeSong(overrides: Partial<Song> = {}): Song {
 export function createFakeMusicService(
   data: FakeMusicData = {},
 ): FakeMusicService {
-  const { artists = [], albums = [], songs = [] } = data;
+  const { artists = [], albums = [], songs = [], related = [] } = data;
   const playlists = [...(data.playlists ?? [])];
   const created: NewPlaylist[] = [];
   const listeners = new Set<() => void>();
@@ -123,6 +126,16 @@ export function createFakeMusicService(
       const found = songs.filter(({ albumId }) => albumId === album.id);
       reportAll(found, options);
       return found;
+    },
+
+    async getRelatedSongs(given, max, random, options) {
+      begin(options);
+      const hers = new Set(given.map(({ artist }) => artist));
+      const good = related.filter(
+        ({ artist, unavailable }) => !unavailable && !hers.has(artist),
+      );
+      const chosen = new Set(shuffled(good, random).slice(0, max));
+      return good.filter((song) => chosen.has(song));
     },
 
     async getLibraryPlaylists(options) {

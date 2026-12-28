@@ -16,6 +16,9 @@ export interface AppleRequest extends RequestOptions {
 const UNAVAILABLE = -1;
 const DENIED = 1;
 
+/** MusicKit fills in her country. */
+export const CATALOG = '/v1/catalog/{{storefrontId}}';
+
 export const LIBRARY_PLAYLISTS = '/v1/me/library/playlists';
 
 /**
