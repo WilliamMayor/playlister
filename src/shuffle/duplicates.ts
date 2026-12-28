@@ -68,7 +68,8 @@ function chooseKept(copies: readonly Song[]): readonly Song[] {
   let kept = copies.slice(0, 1);
   const byAlbum = new Map<string, Song[]>();
   for (const song of copies) {
-    if (!song.albumId) continue;
+    // Without all of these, nothing shows it to be a different song.
+    if (!song.albumId || !song.trackNumber || !isrcOf(song)) continue;
     const different = byAlbum.get(song.albumId) ?? [];
     byAlbum.set(song.albumId, different);
     if (different.every((other) => areDifferentTracks(song, other))) {
@@ -81,14 +82,12 @@ function chooseKept(copies: readonly Song[]): readonly Song[] {
   return kept;
 }
 
-/** For two songs on one album. If anything is missing, they may be the same. */
+/** For two songs on one album that both have a track number and an ISRC. */
 function areDifferentTracks(a: Song, b: Song): boolean {
-  if (!a.trackNumber || !b.trackNumber) return false;
-  if (!isrcOf(a) || !isrcOf(b) || isSameRecording(a, b)) return false;
-  return (
-    a.trackNumber !== b.trackNumber ||
-    (a.discNumber ?? 1) !== (b.discNumber ?? 1)
-  );
+  if (isSameRecording(a, b)) return false;
+  if (a.trackNumber !== b.trackNumber) return true;
+  // If either disc number is missing, they could be in the same place.
+  return Boolean(a.discNumber && b.discNumber && a.discNumber !== b.discNumber);
 }
 
 function isSameRecording(a: Song, b: Song): boolean {

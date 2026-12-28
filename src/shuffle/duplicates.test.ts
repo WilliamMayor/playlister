@@ -81,8 +81,9 @@ describe('removeDuplicates', () => {
     });
 
     it('keeps both when they differ only by disc', () => {
-      const otherDisc = { ...second, discNumber: 2, trackNumber: 3 };
-      expect(areDuplicates(first, otherDisc)).toBe(false);
+      const disc1 = { ...first, discNumber: 1 };
+      const disc2 = { ...second, discNumber: 2, trackNumber: 3 };
+      expect(areDuplicates(disc1, disc2)).toBe(false);
     });
 
     it.each<[string, Partial<Song>]>([
@@ -94,6 +95,29 @@ describe('removeDuplicates', () => {
       ['missing an album ID', { albumId: undefined }],
     ])('keeps one if the other is %s', (_, change) => {
       expect(areDuplicates(first, { ...second, ...change })).toBe(true);
+    });
+
+    it('keeps one if only a missing disc number could tell them apart', () => {
+      const disc2 = { ...second, discNumber: 2, trackNumber: 3 };
+      expect(areDuplicates(first, disc2)).toBe(true);
+      expect(areDuplicates(disc2, first)).toBe(true);
+    });
+
+    it.each<[string, Partial<Song>]>([
+      ['an ISRC', { isrc: undefined }],
+      ['a track number', { trackNumber: undefined }],
+    ])('keeps both when a copy missing %s was added first', (_, change) => {
+      const incomplete = makeSong({
+        ...first,
+        id: 'incomplete',
+        trackNumber: 12,
+        isrc: 'THREE',
+        ...change,
+      });
+      expect(removeDuplicates([incomplete, first, second])).toEqual({
+        songs: [first, second],
+        duplicates: [{ song: incomplete, duplicateOf: first }],
+      });
     });
 
     it('keeps both, and no other copy, in whatever order', () => {
