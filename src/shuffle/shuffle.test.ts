@@ -21,6 +21,17 @@ function makeMix(...sizes: number[]): Song[] {
   });
 }
 
+/** One artist per list given, with an album of each size in it. */
+function makeArtists(...artists: number[][]): Song[] {
+  const names = artists.flatMap((sizes, index) =>
+    sizes.flatMap((size) => new Array<string>(size).fill(`Artist ${index}`)),
+  );
+  return makeMix(...artists.flat()).map((song, index) => ({
+    ...song,
+    artist: names[index] ?? '',
+  }));
+}
+
 const makeSingles = (count: number) =>
   Array.from({ length: count }, (_, index) =>
     makeSong({ id: `single${index}`, title: `Single ${index}` }),
@@ -52,6 +63,13 @@ const sameAlbum = (a: Song, b: Song) =>
 const neighbours = (a: Song, b: Song) =>
   sameAlbum(a, b) &&
   Math.abs((a.trackNumber ?? 0) - (b.trackNumber ?? 0)) === 1;
+
+const sameArtist = (a: Song, b: Song) => a.artist === b.artist;
+
+/** How many songs follow one by the same artist. */
+const countArtistRepeats = (songs: readonly Song[]) =>
+  songs.filter((song, index) => song.artist === songs[index - 1]?.artist)
+    .length;
 
 const ids = (songs: readonly Song[]) => songs.map(({ id }) => id);
 
@@ -138,6 +156,164 @@ describe('shuffleSongs', () => {
     for (const songs of runs(mix)) {
       expect(songs).toHaveLength(mix.length);
       expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  describe('with 6 artists who each have 2 albums of 10 songs', () => {
+    const mix = makeArtists(...new Array<number[]>(6).fill([10, 10]));
+    const results = runs(mix);
+
+    it('never puts an artist side by side', () => {
+      const gaps = results.map((songs) => closest(songs, sameArtist));
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
+    });
+
+    it('keeps albums and neighbouring tracks as far apart as ever', () => {
+      for (const songs of results) {
+        // Three fifths of the 12 places between them if perfectly even.
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(8);
+        expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(16);
+      }
+    });
+
+    it('can start with any song', () => {
+      expect(new Set(results.map(([first]) => first?.id)).size).toBe(120);
+    });
+
+    it('does not rotate through the artists', () => {
+      for (const songs of results) {
+        const repeats = songs.filter(
+          (song, index) => song.artist === songs[index - 6]?.artist,
+        );
+        // A fixed rotation of 6 artists would repeat 114 times.
+        expect(repeats.length).toBeLessThan(60);
+      }
+    });
+  });
+
+  it('keeps artists apart in a long list with several albums by some', () => {
+    const mix = makeArtists(
+      [12, 12, 11, 10],
+      [12, 11, 10],
+      [12, 10, 12],
+      ...new Array<number[]>(6).fill([12]),
+      ...new Array<number[]>(5).fill([1]),
+    );
+    expect(mix).toHaveLength(189);
+    let repeats = 0;
+    for (const songs of runs(mix)) {
+      const threeInARow = songs.some(
+        ({ artist }, index) =>
+          artist === songs[index - 1]?.artist &&
+          artist === songs[index - 2]?.artist,
+      );
+      expect(threeInARow).toBe(false);
+      repeats += countArtistRepeats(songs);
+    }
+    expect(repeats / RUNS).toBeLessThan(2);
+  });
+
+  describe('when one artist has more than half the songs', () => {
+    const results = runs(makeArtists([10, 10, 8], [6], [6]));
+
+    it('repeats them as little as possible, and keeps albums apart', () => {
+      for (const songs of results) {
+        // 28 songs with 12 others to go between them.
+        expect(countArtistRepeats(songs)).toBe(15);
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(2);
+      }
+    });
+
+    it('spreads the other artists through the whole list', () => {
+      const inSecondHalf = results.map(
+        (songs) =>
+          songs.slice(20).filter(({ artist }) => artist !== 'Artist 0').length,
+      );
+      const mean = inSecondHalf.reduce((sum, count) => sum + count, 0) / RUNS;
+      expect(mean).toBeGreaterThan(5);
+      expect(mean).toBeLessThan(7);
+    });
+  });
+
+  it('keeps album gaps when avoiding an artist would shrink them', () => {
+    const mix = makeArtists([19, 19], [6, 6, 7, 22]);
+    const sizes = new Map([
+      ['A', 19],
+      ['B', 19],
+      ['C', 6],
+      ['D', 6],
+      ['E', 7],
+      ['F', 22],
+    ]);
+    for (const songs of runs(mix)) {
+      for (const [albumId, size] of sizes) {
+        const album = songs.filter((song) => song.albumId === albumId);
+        const places = album.map((song) => songs.indexOf(song));
+        const gaps = places
+          .slice(1)
+          .map((place, i) => place - (places[i] ?? 0));
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(
+          Math.ceil((songs.length * 3) / (size * 5)),
+        );
+      }
+    }
+  });
+
+  it('ignores case and accents in artist names', () => {
+    const names = ['Beyoncé', 'BEYONCE', 'Other', 'Another'];
+    const mix = makeMix(5, 5, 5, 5).map((song, index) => ({
+      ...song,
+      artist: names[Math.floor(index / 5)] ?? '',
+    }));
+    for (const songs of runs(mix)) {
+      const renamed = songs.map((song) =>
+        song.artist === 'BEYONCE' ? { ...song, artist: 'Beyoncé' } : song,
+      );
+      expect(countArtistRepeats(renamed)).toBe(0);
+    }
+  });
+
+  describe('with a compilation', () => {
+    const compilation = (size: number, artists: number) =>
+      makeMix(size).map((song, index) => ({
+        ...song,
+        artist: `Artist ${index % artists}`,
+      }));
+
+    it('keeps its artists apart from their own albums', () => {
+      const mix = [
+        ...compilation(12, 4),
+        ...makeArtists([], [], [], [], [0, 12], [12]),
+        ...makeMix(0, 0, 0, 12).map((song) => ({
+          ...song,
+          artist: 'Artist 0',
+        })),
+      ];
+      expect(mix).toHaveLength(48);
+      for (const songs of runs(mix)) {
+        expect(countArtistRepeats(songs)).toBe(0);
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it('keeps artists apart within it when it is the only album', () => {
+      const mix = compilation(20, 7);
+      for (const songs of runs(mix)) {
+        expect(countArtistRepeats(songs)).toBe(0);
+        expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(2);
+      }
+    });
+  });
+
+  it('keeps artists apart when a compilation is most of the list', () => {
+    const track = (song: Song, index: number) => ({
+      ...song,
+      artist: `Artist ${index % 10}`,
+    });
+    const mix = [...makeMix(20).map(track), ...makeSingles(5).map(track)];
+    for (const songs of runs(mix)) {
+      expect(countArtistRepeats(songs)).toBe(0);
+      expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -284,6 +460,28 @@ describe('shuffleSongs', () => {
     ['singles', makeSingles(1000)],
     ['half one album', [...makeMix(500), ...makeSingles(500)]],
     ['pairs', makeMix(...new Array<number>(500).fill(2))],
+    [
+      'a big compilation and singles by its artists',
+      [...makeMix(600), ...makeSingles(400)].map((song, index) => ({
+        ...song,
+        artist: `Artist ${index % 7}`,
+      })),
+    ],
+    [
+      'half a compilation, half singles by one of its artists',
+      [...makeMix(500), ...makeSingles(500)].map((song, index) => ({
+        ...song,
+        artist: `Artist ${index < 500 ? index % 2 : 0}`,
+      })),
+    ],
+    ['many artists', makeArtists(...new Array<number[]>(1000).fill([1]))],
+    [
+      'half the singles by one artist',
+      makeArtists(
+        new Array<number>(500).fill(1),
+        ...new Array<number[]>(500).fill([1]),
+      ),
+    ],
   ])('shuffles 1,000 songs in under a second: %s', (_, mix) => {
     const start = performance.now();
     expect(order(mix, 1)).toHaveLength(mix.length);
