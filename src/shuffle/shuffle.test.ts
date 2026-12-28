@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeSong } from '../music/fake.ts';
 import type { Song } from '../music/types.ts';
 import { createRandom } from './random.ts';
-import { shuffleSongs } from './shuffle.ts';
+import { type ShuffleMethod, shuffleSongs } from './shuffle.ts';
 
 const RUNS = 1000;
 
@@ -486,5 +486,123 @@ describe('shuffleSongs', () => {
     const start = performance.now();
     expect(order(mix, 1)).toHaveLength(mix.length);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe.each<ShuffleMethod>(['spread', 'random'])(
+  'the %s method',
+  (method) => {
+    const shuffle = (songs: readonly Song[], seed: number) =>
+      shuffleSongs(songs, createRandom(seed), method);
+
+    it.each([
+      ['no songs', []],
+      ['one song', makeSingles(1)],
+      ['one album', makeMix(12)],
+      ['several albums by one artist', makeMix(5, 3, 1)],
+      [
+        'several artists',
+        makeMix(4, 4).map((song, index) => ({
+          ...song,
+          artist: `Artist ${index % 3}`,
+        })),
+      ],
+      ['songs with no album', makeSingles(8)],
+    ])('keeps each song once and lists the repeats: %s', (_, songs) => {
+      const copies = songs.map((song) => ({
+        ...song,
+        id: `${song.id} copy`,
+        albumId: 'best-of',
+      }));
+      const input = [...songs, ...copies];
+      for (let seed = 0; seed < 50; seed++) {
+        const result = shuffle(input, seed);
+        expect(ids(result.songs).sort()).toEqual(ids(songs).sort());
+        expect(result.duplicates).toEqual(
+          copies.map((song, index) => ({ song, duplicateOf: songs[index] })),
+        );
+      }
+      expect(input).toEqual([...songs, ...copies]);
+    });
+
+    it('returns the albums, in the order given', () => {
+      const mix = [...makeMix(3, 2), ...makeSingles(1)];
+      expect(shuffle(mix, 1).albums.map(({ songs }) => ids(songs))).toEqual([
+        ['A1', 'A2', 'A3'],
+        ['B1', 'B2'],
+        ['single0'],
+      ]);
+    });
+
+    it('gives the same order for the same seed and another for each other', () => {
+      const mix = makeMix(12, 12, 12, 12, 12);
+      expect(shuffle(mix, 5)).toEqual(shuffle(mix, 5));
+      const orders = new Set(
+        Array.from({ length: RUNS }, (_, seed) =>
+          ids(shuffle(mix, seed).songs).join(),
+        ),
+      );
+      expect(orders.size).toBe(RUNS);
+    });
+
+    it('shuffles 1,000 songs in under a second', () => {
+      const mix = makeMix(...new Array<number>(84).fill(12)).slice(0, 1000);
+      const start = performance.now();
+      expect(shuffle(mix, 1).songs).toHaveLength(1000);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
+  },
+);
+
+it('spreads songs out unless told otherwise', () => {
+  const mix = makeMix(5, 5, 5);
+  for (let seed = 0; seed < 50; seed++) {
+    expect(shuffleSongs(mix, createRandom(seed))).toEqual(
+      shuffleSongs(mix, createRandom(seed), 'spread'),
+    );
+  }
+});
+
+describe('completely random', () => {
+  const randomRuns = (songs: readonly Song[], count: number) =>
+    Array.from(
+      { length: count },
+      (_, seed) => shuffleSongs(songs, createRandom(seed), 'random').songs,
+    );
+
+  it('puts each song in each place about equally often', () => {
+    const mix = makeMix(3, 2);
+    const counts = new Map<string, number>();
+    for (const songs of randomRuns(mix, 10_000)) {
+      songs.forEach(({ id }, place) => {
+        const key = `${id} in place ${place}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      });
+    }
+    expect(counts.size).toBe(25);
+    // 2,000 each, give or take 40 (one standard deviation).
+    for (const count of counts.values())
+      expect(Math.abs(count - 2000)).toBeLessThan(200);
+  });
+
+  it('gives every order about equally often, album side by side or not', () => {
+    const counts = new Map<string, number>();
+    for (const songs of randomRuns(makeMix(2, 2), 24_000)) {
+      const key = ids(songs).join();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(24);
+    // 1,000 each, give or take 31.
+    for (const count of counts.values())
+      expect(Math.abs(count - 1000)).toBeLessThan(155);
+  });
+
+  it('puts an album side by side as often as chance does', () => {
+    // Two of the 10 songs are from one album: 9 of the 45 pairs of places touch.
+    const mix = [...makeMix(2), ...makeSingles(8)];
+    const touching = randomRuns(mix, 10_000).filter(
+      (songs) => closest(songs, sameAlbum) === 1,
+    );
+    expect(Math.abs(touching.length - 2000)).toBeLessThan(200);
   });
 });

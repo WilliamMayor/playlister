@@ -40,7 +40,7 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/music/createMusicService.ts` | The only place that creates a service. Without a token, one that lets nobody in |
 | `src/music/apple/` | Apple Music service. #9jy lists what has and hasn't been checked against Apple |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
-| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random)`, a pure function, and the trade-off it makes. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
+| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |

@@ -93,7 +93,14 @@ export const LeftOutList = memo(function LeftOutList({ mix }: { mix: Mix }) {
   const groups = leftOutGroups(mix);
   if (groups.length === 0) return null;
   return (
-    <details>
+    <details
+      // On a wide window the closed heading follows her down the songs, but the
+      // list opens above them.
+      onToggle={({ currentTarget }) => {
+        if (currentTarget.open)
+          currentTarget.firstElementChild?.scrollIntoView({ block: 'nearest' });
+      }}
+    >
       <summary>
         {leftOutHeading(mix)}
         <ChevronDown className="icon" />
