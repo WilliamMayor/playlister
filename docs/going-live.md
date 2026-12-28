@@ -11,7 +11,7 @@ Read [Keeping it running](#keeping-it-running) once you finish.
 
 ## How it works
 
-Apple gives you a **private key**, a small `.p8` file. Whoever has it can act as you with Apple Music, so it must stay secret. It is stored in one place online: a GitHub Actions secret.
+Apple gives you a **private key**, a small `.p8` file. Whoever has it can act as you with Apple Music, so it must stay secret. It is stored in one place online: a GitHub Actions secret that only the `main` branch can use.
 
 Each time the site is published, GitHub uses the key to sign a **token**, and puts only the token in the page. Anyone can read the token there, and that is how Apple means it to work. It lasts 180 days, and it is marked as only for your site's address, so Apple should refuse it from any other website.
 
@@ -62,15 +62,19 @@ On GitHub, choose **+**, then **New repository**. Name it `playlister`, choose *
 
 ### Add the Apple settings
 
-In the repository, open **Settings**, then **Secrets and variables**, then **Actions**. There are two tabs, and it matters which one you use.
+The private key goes in an **environment**, which is a set of secrets that you can limit to one branch. The other two settings go somewhere else, and it matters which goes where.
 
-1. On the **Secrets** tab, choose **New repository secret**:
+1. In the repository, open **Settings**, then **Environments**, and choose **New environment**. Name it exactly `apple-key`, and choose **Configure environment**.
+2. Under **Deployment branches and tags**, choose **Selected branches and tags**, then add a rule for the branch `main`. Without this, a workflow on any branch could read the key.
+3. On the same page, under **Environment secrets**, choose **Add environment secret**:
 
    | Name | Value |
    |---|---|
    | `APPLE_MUSIC_PRIVATE_KEY` | Everything in the `.p8` file, including the `BEGIN` and `END` lines. Open it in a plain text editor to copy it |
 
-2. On the **Variables** tab, choose **New repository variable** twice:
+   Don't add it as a **repository** secret as well. Every branch can read those.
+
+4. Open **Settings**, then **Secrets and variables**, then **Actions**. On the **Variables** tab, choose **New repository variable** twice:
 
    | Name | Value |
    |---|---|
@@ -161,6 +165,7 @@ Git ignores `.env.local`, so it won't be published. Without it, the app opens on
 | **Sign the Apple token** fails at the `configure-pages` step | Pages isn't switched on. See [Send the code and publish](#send-the-code-and-publish), step 2 |
 | It says `APPLE_MUSIC_ORIGIN` is wrong | Your site has a custom domain without HTTPS. Turn on **Enforce HTTPS** in **Settings**, **Pages** |
 | It says the key ID or team ID is missing, but you added it | It is saved as a secret. Delete it there, and add it under Variables |
+| It says only the private key is missing, but you added it | Check that the environment is named exactly `apple-key`, and that the key is under its **Environment secrets** |
 | "The token was signed but did not reach this job", or the `apple-token` artifact is missing | Run **Deploy** again. If it still fails, the workflow needs fixing |
 | It says all three Apple settings are missing | [Add the Apple settings](#add-the-apple-settings), then run **Deploy** again. Nothing is published until you do |
 | Sign-in worked before and has stopped for everyone | Check that **Deploy** is enabled and has run lately, then that your Apple membership hasn't ended |
@@ -170,4 +175,4 @@ Git ignores `.env.local`, so it won't be published. Without it, the app opens on
 ### If the key may have leaked
 
 - **If someone could have seen it,** such as in a log, an email or a chat, revoke it on Apple's **Keys** page straight away. That stops every token it ever signed, so nobody can sign in until you finish the next step.
-- **Then replace it.** Create a new key for the same Media ID, put it and its key ID in GitHub, and run **Deploy**.
+- **Then replace it.** Create a new key for the same Media ID, put it and its key ID in GitHub as in [Add the Apple settings](#add-the-apple-settings), and run **Deploy**.
