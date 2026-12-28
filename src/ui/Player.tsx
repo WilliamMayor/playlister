@@ -112,7 +112,8 @@ function Player({ hasList }: { hasList: boolean }) {
 
 function Controls({ hasList }: { hasList: boolean }) {
   const { player } = useStores();
-  const { current, status } = useStore(player);
+  const { current, status, songs, off } = useStore(player);
+  const hasNoneOn = !current && off.size === songs.length;
   const isPlaying = status === 'playing' || status === 'loading';
   const Icon = isPlaying ? Pause : Play;
   return (
@@ -122,6 +123,7 @@ function Controls({ hasList }: { hasList: boolean }) {
         className={`player__main ${current ? 'add' : 'player__start'} ${status === 'loading' ? 'add--turning' : ''}`}
         type="button"
         aria-label={current && (isPlaying ? 'Pause' : 'Play')}
+        aria-disabled={hasNoneOn || undefined}
         onClick={player.toggle}
       >
         {current ? (
@@ -149,9 +151,12 @@ function Controls({ hasList }: { hasList: boolean }) {
 }
 
 function Title({ song, hasList }: { song: Song; hasList: boolean }) {
-  const { songs, status } = useStore(useStores().player);
-  const place = songs.findIndex(({ id }) => id === song.id) + 1;
+  const { songs, off, status } = useStore(useStores().player);
+  const on = songs.filter(({ id }) => !off.has(id));
+  const place = on.findIndex(({ id }) => id === song.id) + 1;
   const number = (value: number) => value.toLocaleString('en-GB');
+  const where =
+    place > 0 ? `${number(place)} of ${number(on.length)}` : 'Turned off';
   const name = (
     // On Saved it isn’t a button, so it keeps the text colour.
     <span className={`name ${hasList ? 'player__link' : ''}`}>
@@ -160,9 +165,7 @@ function Title({ song, hasList }: { song: Song; hasList: boolean }) {
   );
   const detail = (
     <span className="sub">
-      {status === 'loading'
-        ? 'Loading…'
-        : `${number(place)} of ${number(songs.length)} · ${song.artist}`}
+      {status === 'loading' ? 'Loading…' : `${where} · ${song.artist}`}
     </span>
   );
   if (!hasList) {

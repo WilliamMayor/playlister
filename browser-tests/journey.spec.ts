@@ -170,6 +170,12 @@ for (const [size, viewport] of Object.entries(sizes)) {
         await page.keyboard.press('Enter');
         await expect(page.getByText(/^3 of 29 · /)).toBeVisible();
         await check('playing');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Space');
+        await expect(page.getByText(/^3 of 28 · /)).toBeVisible();
+        await expect(page.getByText('1 more is turned off')).toBeVisible();
+        await check('song-off');
         await tabTo(page, button(page, 'Shuffle again'), 'Shift+Tab');
         await page.keyboard.press('Enter');
         await press('Save playlist');
