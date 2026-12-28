@@ -146,6 +146,10 @@ test('what the version with a demo stored for her is still there', async ({
     page.getByRole('checkbox', { name: 'Live recordings' }),
   ).not.toBeChecked();
 
+  await expect(
+    page.getByRole('radio', { name: 'Spread out', exact: true }),
+  ).toBeChecked();
+
   await page.goto('./#search');
   await expect(page.getByText('Whole album · 3 songs')).toBeVisible();
 });

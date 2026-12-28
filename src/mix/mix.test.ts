@@ -26,6 +26,7 @@ function mixOf(...songs: Song[]): Mix {
     live: [],
     covers: [],
     leaveOut: leaveNothingOut,
+    method: 'spread',
     from: [],
   };
 }
@@ -74,6 +75,38 @@ describe('an album too big to spread out', () => {
       crowdedAlbum(mixOf(on('a', '1'), loose('2'), on('a', '3'))),
     ).toBeUndefined();
     expect(crowdedAlbum(mixOf(on('a', '1'), on('a', '2')))).toBeUndefined();
+  });
+});
+
+describe('a completely random mix', () => {
+  const random = (mix: Mix): Mix => ({ ...mix, method: 'random' });
+
+  test('never says that one album is to blame for songs going together', () => {
+    const mix = mixOf(on('a', '1'), on('a', '2'), on('a', '3'), loose('4'));
+    expect(crowdedAlbum(random(mix))).toBeUndefined();
+    const half = mixOf(on('a', '1'), on('a', '2'), loose('3'), loose('4'));
+    expect(crowdedAlbum(random(half))).toBeUndefined();
+  });
+
+  test('says songs are apart only when this order has them apart', () => {
+    const picked = ['a', 'b', 'c'].flatMap((album) =>
+      [1, 2].map((track) => on(album, `${album}${track}`)),
+    );
+    const seen = new Set<boolean>();
+    for (let seed = 0; seed < 100; seed++) {
+      const mix = shuffleMix(
+        picked,
+        createRandom(seed),
+        leaveNothingOut,
+        'random',
+      );
+      const isTogether = mix.songs.some(
+        ({ albumId }, index) => albumId === mix.songs[index + 1]?.albumId,
+      );
+      seen.add(isTogether);
+      expect(describeMix(mix) === '6 songs, mixed.').toBe(isTogether);
+    }
+    expect(seen.size).toBe(2);
   });
 });
 
@@ -217,6 +250,7 @@ describe('a repeat left out', () => {
       picked,
       createRandom(1),
       leaveNothingOut,
+      'spread',
     );
     expect(songs.map(({ albumTitle }) => albumTitle)).toEqual(['Hits']);
     expect(duplicates.map(describeRepeat)).toEqual([
@@ -229,9 +263,9 @@ describe('shuffling', () => {
   test('gives a new order every time, even for two songs', () => {
     const picked = [on('a', '1'), on('a', '2')];
     const random = createRandom(1);
-    let mix = shuffleMix(picked, random, leaveNothingOut);
+    let mix = shuffleMix(picked, random, leaveNothingOut, 'spread');
     for (let time = 0; time < 20; time++) {
-      const next = shuffleMix(picked, random, leaveNothingOut, mix);
+      const next = shuffleMix(picked, random, leaveNothingOut, 'spread', mix);
       expect(next.songs).not.toEqual(mix.songs);
       mix = next;
     }
@@ -245,7 +279,7 @@ describe('shuffling', () => {
   ])('never leaves songs in the order they came in: %s', (_, picked) => {
     const random = createRandom(1);
     for (let time = 0; time < 50; time++) {
-      const { songs } = shuffleMix(picked, random, leaveNothingOut);
+      const { songs } = shuffleMix(picked, random, leaveNothingOut, 'spread');
       expect(songs).not.toEqual(picked.filter((song) => songs.includes(song)));
     }
   });
@@ -253,9 +287,9 @@ describe('shuffling', () => {
   test('avoids both that order and the last one, if it can', () => {
     const picked = [loose('1'), loose('2'), loose('3')];
     const random = createRandom(1);
-    let mix = shuffleMix(picked, random, leaveNothingOut);
+    let mix = shuffleMix(picked, random, leaveNothingOut, 'spread');
     for (let time = 0; time < 50; time++) {
-      const next = shuffleMix(picked, random, leaveNothingOut, mix);
+      const next = shuffleMix(picked, random, leaveNothingOut, 'spread', mix);
       expect(next.songs).not.toEqual(mix.songs);
       expect(next.songs).not.toEqual(picked);
       mix = next;
@@ -263,15 +297,21 @@ describe('shuffling', () => {
   });
 
   test('ends when there is only one order', () => {
-    const one = shuffleMix([loose('1')], Math.random, leaveNothingOut);
+    const one = shuffleMix(
+      [loose('1')],
+      Math.random,
+      leaveNothingOut,
+      'spread',
+    );
     expect(
-      shuffleMix([loose('1')], Math.random, leaveNothingOut, one).songs,
+      shuffleMix([loose('1')], Math.random, leaveNothingOut, 'spread', one)
+        .songs,
     ).toHaveLength(1);
   });
 
   test('colours each song as its album is among her picks', () => {
     const picked = [on('a', '1'), on('b', '2'), on('a', '3'), loose('4')];
-    const mix = shuffleMix(picked, createRandom(1), leaveNothingOut);
+    const mix = shuffleMix(picked, createRandom(1), leaveNothingOut, 'spread');
     const hues = mixHues(mix);
     expect(['1', '2', '3', '4'].map((id) => hues.get(id))).toEqual([
       200,

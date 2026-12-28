@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { memo, useId, useLayoutEffect, useRef } from 'react';
+import { memo, useId } from 'react';
 import { flushSync } from 'react-dom';
 import {
   countLeftOut,
@@ -9,6 +9,7 @@ import {
 } from '../mix/leftOut.ts';
 import type { LeaveOut, Mix } from '../mix/mix.ts';
 import { useStore, useStores } from '../stores.ts';
+import { useKeepInView } from './useKeepInView.ts';
 
 const choices = [
   {
@@ -30,14 +31,7 @@ export function LeaveOutChoices({ mix }: { mix: Mix }) {
   const { mix: store, announce } = useStores();
   const { leaveOut, isSaving } = useStore(store);
   const id = useId();
-  const pressed = useRef<HTMLInputElement>(undefined);
-
-  // What is above can grow or shrink, and move the box she pressed off screen.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new mix moves it.
-  useLayoutEffect(() => {
-    pressed.current?.scrollIntoView({ block: 'nearest' });
-    pressed.current = undefined;
-  }, [mix]);
+  const pressed = useKeepInView(mix);
 
   function choose(choice: keyof LeaveOut, box: HTMLInputElement) {
     if (isSaving) return;
