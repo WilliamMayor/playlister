@@ -673,6 +673,8 @@ describe('leaving out live recordings and covers', () => {
   });
 
   test('a mix stored before there were choices is kept', () => {
+    // Not the seed's first order, which a new store would make again.
+    app.mix.shuffle();
     const key = 'playlister:mix:apple';
     const stored = JSON.parse(app.items.get(key) ?? '');
     for (const name of ['live', 'covers', 'leaveOut']) delete stored.mix[name];
@@ -821,6 +823,8 @@ describe('choosing how to shuffle', () => {
   });
 
   test('a mix stored before there was a choice is kept, as the default', () => {
+    // Not the seed's first order, which a new store would make again.
+    app.mix.shuffle();
     app.mix.setLeaveOut('live', true);
     const key = 'playlister:mix:apple';
     const stored = JSON.parse(app.items.get(key) ?? '');
