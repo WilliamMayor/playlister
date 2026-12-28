@@ -45,6 +45,9 @@ export interface MockApple {
   createStatus: number | 'lost';
   /** The name and song IDs of each playlist she has made. */
   created: { name: string; songIds: string[] }[];
+  /** Why songs can't be played, by ID: one of MusicKit's codes, or 'hold'. */
+  playbackErrors: Record<string, string>;
+  isSubscribed: boolean;
 }
 
 /** Invented music. Song 2 on album 3 has the ID 302. */
@@ -344,6 +347,8 @@ export async function mockApple(page: Page): Promise<MockApple> {
     signOutWorks: true,
     createStatus: 201,
     created: [],
+    playbackErrors: {},
+    isSubscribed: true,
   };
   // The container has no network, which would make a closed window look like
   // being offline.
@@ -354,6 +359,8 @@ export async function mockApple(page: Page): Promise<MockApple> {
   await page.exposeFunction('readMockApple', () => ({
     signInWindow: mock.signInWindow,
     signOutWorks: mock.signOutWorks,
+    playbackErrors: mock.playbackErrors,
+    isSubscribed: mock.isSubscribed,
   }));
   await page.route('https://js-cdn.music.apple.com/**', (route) =>
     route.fulfill({
@@ -426,19 +433,36 @@ export async function startSignedIn(page: Page) {
   );
 }
 
+/** What can be heard, such as "101 playing", or '' for nothing. */
+export const heard = (page: Page) =>
+  page.evaluate(() => (window as unknown as MockWindow).mockPlayer.heard());
+
+/** The song that is playing ends, and MusicKit goes to the next by itself. */
+export const finishSong = (page: Page) =>
+  page.evaluate(() => (window as unknown as MockWindow).mockPlayer.finish());
+
+interface MockWindow {
+  mockPlayer: { heard(): string; finish(): Promise<void> };
+}
+
 /** Runs in the page. Behaves as src/music/apple/fakeMusicKit.ts explains. */
 function mockMusicKit() {
   const KEY = 'mock-musickit-user';
-  type Listener = (event: { authorizationStatus: number }) => void;
-  const listeners: Listener[] = [];
-  const tell = (authorizationStatus: number) => {
-    for (const listener of listeners) listener({ authorizationStatus });
+  type Listener = (event: object) => void;
+  const listeners: Record<string, Listener[]> = {};
+  const say = (name: string, event: object) => {
+    for (const listener of listeners[name] ?? []) listener(event);
   };
+  const tell = (authorizationStatus: number) =>
+    say('authorizationStatusDidChange', { authorizationStatus });
   const readMock = () =>
     (
       window as unknown as {
         readMockApple: () => Promise<
-          Pick<MockApple, 'signInWindow' | 'signOutWorks'>
+          Pick<
+            MockApple,
+            'signInWindow' | 'signOutWorks' | 'playbackErrors' | 'isSubscribed'
+          >
         >;
       }
     ).readMockApple();
@@ -451,7 +475,76 @@ function mockMusicKit() {
       else localStorage.removeItem(KEY);
     } catch {}
   };
+  // Its states: 2 is playing, 3 paused, 4 stopped and 10 the end of the queue.
+  let items: { id: string }[] = [];
+  let current: { id: string } | undefined;
+  let state = 0;
+  const become = (next: number) => {
+    state = next;
+    say('playbackStateDidChange', { state });
+  };
+  const setCurrent = (item: typeof current) => {
+    current = item;
+    say('nowPlayingItemDidChange', { item });
+  };
+  async function start(item: { id: string }) {
+    const { playbackErrors } = await readMock();
+    const reason = playbackErrors[item.id];
+    if (reason === 'hold') await new Promise(() => {});
+    if (reason) {
+      say('mediaItemStateDidChange', { id: item.id, state: 7 });
+      throw Object.assign(new Error(reason), { reason });
+    }
+    setCurrent(item);
+    become(2);
+  }
+  Object.assign(window, {
+    mockPlayer: {
+      heard: () =>
+        current ? `${current.id} ${state === 2 ? 'playing' : 'paused'}` : '',
+      async finish() {
+        const next = items[current ? items.indexOf(current) + 1 : 0];
+        setCurrent(undefined);
+        if (next) await start(next).catch(() => {});
+        else become(10);
+      },
+    },
+  });
   const instance = {
+    volume: 1,
+    get playbackState() {
+      return state;
+    },
+    get nowPlayingItem() {
+      return current;
+    },
+    get queue() {
+      return { items };
+    },
+    hasMusicSubscription: async () => (await readMock()).isSubscribed,
+    async setQueue({ songs }: { songs: string[] }) {
+      await instance.stop();
+      items = songs.map((id) => ({ id }));
+    },
+    async playLater({ songs }: { songs: string[] }) {
+      items = [...items, ...songs.map((id) => ({ id }))];
+    },
+    async changeToMediaItem(id: string) {
+      const item = items.find((candidate) => candidate.id === id);
+      if (!item) throw new Error('Not in the queue.');
+      await start(item);
+    },
+    async play() {
+      if (current) become(2);
+    },
+    async pause() {
+      if (current) become(3);
+    },
+    async stop() {
+      if (!current) return;
+      setCurrent(undefined);
+      become(4);
+    },
     get isAuthorized() {
       try {
         return localStorage.getItem(KEY) !== null;
@@ -481,8 +574,8 @@ function mockMusicKit() {
       remember(false);
       tell(0);
     },
-    addEventListener(_name: string, listener: Listener) {
-      listeners.push(listener);
+    addEventListener(name: string, listener: Listener) {
+      listeners[name] = [...(listeners[name] ?? []), listener];
     },
     api: {
       async music(

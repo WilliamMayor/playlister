@@ -20,6 +20,18 @@ export async function checkAccessibility(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The focused control, if something covers it. Otherwise ''. */
+export const findCovered = (page: Page) =>
+  page.evaluate(() => {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) return 'nothing focused';
+    const { left, top, width, height } = focused.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return hit && (focused.contains(hit) || hit.contains(focused))
+      ? ''
+      : focused.outerHTML.slice(0, 200);
+  });
+
 /** Tabs until `target` has focus, checking nothing covers any stop. */
 export async function tabTo(
   page: Page,
@@ -28,16 +40,7 @@ export async function tabTo(
 ) {
   for (let presses = 0; presses < 80; presses++) {
     await page.keyboard.press(key);
-    const covered = await page.evaluate(() => {
-      const focused = document.activeElement;
-      if (!focused || focused === document.body) return 'nothing focused';
-      const { left, top, width, height } = focused.getBoundingClientRect();
-      const hit = document.elementFromPoint(left + width / 2, top + height / 2);
-      return hit && (focused.contains(hit) || hit.contains(focused))
-        ? ''
-        : focused.outerHTML.slice(0, 200);
-    });
-    expect(covered).toBe('');
+    expect(await findCovered(page)).toBe('');
     const isThere = await target.evaluate(
       (element) => element === document.activeElement,
     );

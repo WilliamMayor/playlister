@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
+import {
+  checkAccessibility,
+  findCovered,
+  sizes,
+  tabTo,
+} from './accessibility.ts';
 import { type MockApple, mockApple, startSignedIn } from './mockApple.ts';
 
 let apple: MockApple;
@@ -167,6 +172,14 @@ for (const [name, viewport] of Object.entries(sizes)) {
       await page.screenshot({
         path: `test-results/reshuffling/${name}-${colorScheme}.png`,
       });
+      // The Undo message is above the player here.
+      const songs = page.locator('ol .play');
+      await tabTo(page, songs.first());
+      for (let index = 0; index < (await songs.count()); index++) {
+        await expect(songs.nth(index)).toBeFocused();
+        expect(await findCovered(page)).toBe('');
+        await page.keyboard.press('ArrowDown');
+      }
       await tabTo(page, button(page, 'Undo'));
       await page.keyboard.press('Enter');
       await expect(page).toHaveTitle('Your playlists – Playlister');

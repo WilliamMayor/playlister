@@ -2,7 +2,9 @@ import { shuffled } from '../shuffle/random.ts';
 import { type MusicFailure, MusicServiceError } from './errors.ts';
 import type {
   ListOptions,
+  MusicPlayer,
   MusicService,
+  PlayerEvent,
   RequestOptions,
   SignInState,
 } from './service.ts';
@@ -27,7 +29,26 @@ export interface FakeMusicData {
   playlists?: (PlaylistSongs & { playlist: Playlist })[];
 }
 
+/** Loads each song at once, unless told otherwise. */
+export interface FakePlayer extends MusicPlayer {
+  /** What can be heard, and whether it is paused. */
+  readonly now: { songId: string; isPaused: boolean } | undefined;
+  /** The song IDs passed to each `play`. */
+  readonly asked: readonly string[][];
+  /** Why each song can't be played, by ID. */
+  failures: Record<string, MusicFailure>;
+  /** Why the next `resume` fails. */
+  resumeFailure?: MusicFailure | undefined;
+  /** Holds back each song asked for. */
+  hold?: Promise<void> | undefined;
+  /** The song reaches its end, and the next one that can be played follows. */
+  finishSong(): void;
+  /** Something changes by itself. */
+  emit(event: PlayerEvent): void;
+}
+
 export interface FakeMusicService extends MusicService {
+  readonly player: FakePlayer;
   /** Everything passed to createPlaylist, oldest first. */
   readonly created: readonly NewPlaylist[];
   /** Makes the next call reject, whichever method it is. */
@@ -37,6 +58,71 @@ export interface FakeMusicService extends MusicService {
 /** A song with believable defaults, for tests. */
 export function makeSong(overrides: Partial<Song> = {}): Song {
   return { id: 'song', title: 'Song', artist: 'Artist', ...overrides };
+}
+
+function createFakePlayer(): FakePlayer {
+  const listeners = new Set<(event: PlayerEvent) => void>();
+  const asked: string[][] = [];
+  let order: string[] = [];
+  let now: FakePlayer['now'];
+  let run: symbol | undefined;
+
+  function setPaused(isPaused: boolean) {
+    if (now) now = { ...now, isPaused };
+  }
+
+  const player: FakePlayer = {
+    get now() {
+      return now;
+    },
+    asked,
+    failures: {},
+    async play(songs) {
+      const mine = Symbol('play');
+      run = mine;
+      now = undefined;
+      order = songs.map(({ id }) => id);
+      asked.push(order);
+      const [songId = ''] = order;
+      await player.hold;
+      if (run !== mine) return;
+      const failure = player.failures[songId];
+      if (failure) throw new MusicServiceError(failure);
+      now = { songId, isPaused: false };
+    },
+    pause: () => setPaused(true),
+    async resume() {
+      const failure = player.resumeFailure;
+      player.resumeFailure = undefined;
+      if (failure) throw new MusicServiceError(failure);
+      setPaused(false);
+    },
+    stop() {
+      run = undefined;
+      now = undefined;
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    finishSong() {
+      const rest = order.slice(order.indexOf(now?.songId ?? '') + 1);
+      const songId = rest.find(
+        (id) => player.failures[id]?.kind !== 'unplayable',
+      );
+      const failure = songId && player.failures[songId];
+      now = songId && !failure ? { songId, isPaused: false } : undefined;
+      if (!songId) player.emit({ state: 'ended' });
+      else if (failure) player.emit({ state: 'failed', songId, failure });
+      else player.emit({ state: 'playing', songId });
+    },
+    emit(event) {
+      for (const listener of listeners) listener(event);
+    },
+  };
+  return player;
 }
 
 /** An in-memory MusicService, for tests. */
@@ -83,6 +169,7 @@ export function createFakeMusicService(
 
   return {
     created,
+    player: createFakePlayer(),
     failNext(failure) {
       nextFailure = failure;
     },

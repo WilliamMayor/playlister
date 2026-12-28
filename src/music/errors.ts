@@ -26,6 +26,14 @@ export type MusicFailure =
    * Saving again could make a second one.
    */
   | { kind: 'save-unconfirmed' }
+  /** Only this song can't be played. Any other failure stops them all. */
+  | { kind: 'unplayable' }
+  /** Can't play Apple's protected music, so it would only play previews. */
+  | { kind: 'unsupported-browser' }
+  /** The browser wants another press before it lets the page make a sound. */
+  | { kind: 'playback-blocked' }
+  /** She is already playing something on another device. */
+  | { kind: 'other-device' }
   /** Anything else. Put the original error in `cause`. */
   | { kind: 'unknown' };
 

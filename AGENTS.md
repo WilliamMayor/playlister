@@ -33,12 +33,13 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
 | `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks, what she leaves out or how she shuffles have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks. `labels.ts` tells from titles whether a song is live or a cover, and `leftOut.ts` words what was left out. A mix can have too few songs to save: check `hasTooFew` |
+| `src/player/` | Playing the mix. `playerStore.ts` follows the mix, so a new order stops the music, and says what went wrong. Anything that announces a new order wraps its words in `player.tellStopped()`. `playerWords.ts` has the messages |
 | `src/search/searchStore.ts` | When to search, retry or wait |
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |
 | `src/music/errors.ts` | Every way a service call can fail |
 | `src/music/createMusicService.ts` | The only place that creates a service. Without a token, one that lets nobody in |
-| `src/music/apple/` | Apple Music service. `related.ts` finds songs like hers by new artists, for `getRelatedSongs`. What counts as a good match is all in `goodMatches.ts`, with the reasons |
+| `src/music/apple/` | Apple Music service. `related.ts` finds songs like hers by new artists, for `getRelatedSongs`. What counts as a good match is all in `goodMatches.ts`, with the reasons. `player.ts` plays songs through MusicKit, giving it a few at a time because Apple refuses too many lookups at once |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |

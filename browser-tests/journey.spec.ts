@@ -164,7 +164,14 @@ for (const [size, viewport] of Object.entries(sizes)) {
         await press('Shuffle 29 songs');
         await expect(heading(page, 'Here’s your mix')).toBeVisible();
         await check('shuffle');
-        await press('Shuffle again');
+        await tabTo(page, page.locator('ol .play').first());
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(page.getByText(/^3 of 29 · /)).toBeVisible();
+        await check('playing');
+        await tabTo(page, button(page, 'Shuffle again'), 'Shift+Tab');
+        await page.keyboard.press('Enter');
         await press('Save playlist');
         await expect(heading(page, 'When you play it')).toBeVisible();
         await check('saved');
