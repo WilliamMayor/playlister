@@ -8,6 +8,7 @@ import {
   mockApple,
   startSignedIn,
 } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 let apple: MockApple;
 
@@ -163,6 +164,7 @@ test('a new order stops the music, and the same order does not', async ({
   await rows(page).nth(2).click();
   await expect(marked(page)).toHaveCount(1);
   // None of them are live, so nothing changes.
+  await openOptions(page);
   await page.getByRole('checkbox', { name: 'Live recordings' }).check();
   await expect(marked(page)).toHaveCount(1);
   expect(await heard(page)).toContain('playing');
@@ -239,6 +241,7 @@ test('a new order from Saved is not mentioned later, when nothing changes', asyn
   await expect(start(page)).toBeVisible();
   await isSilent(page);
   const said = await listen(page);
+  await openOptions(page);
   await page.getByRole('checkbox', { name: 'Live recordings' }).check();
   await expect
     .poll(said)

@@ -1,3 +1,4 @@
+import type { Mix } from '../mix/mix.ts';
 import type { MusicFailure } from '../music/errors.ts';
 import type { MusicService, PlayerEvent } from '../music/service.ts';
 import type { Song } from '../music/types.ts';
@@ -65,12 +66,13 @@ const ANNOUNCE_MS = 2_000;
 const OFFLINE_MS = 15_000;
 const GIVE_UP_MS = 30_000;
 
-type PlayedMix = Pick<PlayerState, 'songs' | 'off'>;
-const noSongs: PlayedMix = { songs: [], off: new Set() };
+type PlayedMix = Pick<Mix, 'songs' | 'off' | 'hers'>;
+const noSongs: PlayedMix = { songs: [], off: new Set(), hers: [] };
 
 /**
  * Plays the mix. A new order always stops it, so that sound and list agree.
- * Turning a song on or off only changes what comes next.
+ * Turning a song on or off, or mixing in new songs, only changes what comes
+ * next, unless that takes out the song she is on.
  */
 export function createPlayerStore(
   service: Pick<
@@ -82,6 +84,8 @@ export function createPlayerStore(
 ): PlayerStore {
   const { player } = service;
   const store = createStore<PlayerState>(startOf(mix.get().mix ?? noSongs));
+  /** Only a new order of these counts as a new order. */
+  let hers = (mix.get().mix ?? noSongs).hers;
   /** Changes with each song she asks for, so that older ones can tell. */
   let attempt: symbol | undefined;
   /** The service has this song, so it can carry on from the same point. */
@@ -187,18 +191,23 @@ export function createPlayerStore(
     hasJustStopped = false;
     isLoaded = false;
     isUnseen = false;
-    const { songs, current: before } = store.get();
+    const { songs: asked, current: before } = store.get();
     show({ message: keepSkipped() });
-    for (let index = from; songs[index]; index += step) {
-      const song = songs[index];
-      if (!song || store.get().unplayable.has(song.id)) continue;
+    let index = from;
+    // New songs can come and go while one is loading, so this finds its place.
+    for (
+      let song = asked[from];
+      song;
+      index = indexOf(song.id) + step, song = store.get().songs[index]
+    ) {
+      if (store.get().unplayable.has(song.id)) continue;
       // Only the one she asked for plays while it is off.
-      if (index !== from && !isOn(song)) continue;
+      if (song !== asked[from] && !isOn(song)) continue;
       show({ current: song, status: 'loading' });
       wait(song, true);
       try {
         // No waiting before this: the browser must see that it was a press.
-        await player.play(songs.slice(index));
+        await player.play(store.get().songs.slice(index));
         if (attempt !== mine) return;
         attempt = undefined;
         isLoaded = true;
@@ -300,11 +309,24 @@ export function createPlayerStore(
   }
 
   function followMix() {
-    const { songs, off } = mix.get().mix ?? noSongs;
-    const { songs: before, off: wasOff, status } = store.get();
+    const { songs, off, hers: hersNow } = mix.get().mix ?? noSongs;
+    const { songs: before, off: wasOff, status, current } = store.get();
     if (off !== wasOff) player.passOver(off);
     if (songs === before) {
       if (off !== wasOff) show({ off });
+      return;
+    }
+    const isSameOrder = hersNow === hers;
+    hers = hersNow;
+    const index = songs.findIndex(({ id }) => id === current?.id);
+    if (isSameOrder && (!current || index >= 0)) {
+      const { message } = store.get();
+      show({
+        songs,
+        off,
+        message: message?.kind === 'none-playable' ? undefined : message,
+      });
+      if (current) player.reorder(songs.slice(index));
       return;
     }
     hasJustStopped = isActive();
@@ -392,7 +414,10 @@ export function createPlayerStore(
   };
 }
 
-function startOf({ songs, off }: PlayedMix): PlayerState {
+function startOf({
+  songs,
+  off,
+}: Pick<PlayedMix, 'songs' | 'off'>): PlayerState {
   return {
     songs,
     off,

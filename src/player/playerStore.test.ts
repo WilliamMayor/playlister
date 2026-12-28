@@ -10,14 +10,21 @@ import { createStore, type Store } from '../store.ts';
 import { createPlayerStore, type PlayerStore } from './playerStore.ts';
 
 const song = (id: string) => makeSong({ id, title: `Song ${id}` });
-const mixOf = (...ids: string[]) => ({
-  mix: { songs: ids.map(song), off: new Set<string>() },
-});
+const mixOf = (...ids: string[]) => {
+  const songs = ids.map(song);
+  return { mix: { songs, hers: songs, off: new Set<string>() } };
+};
 const unplayable: MusicFailure = { kind: 'unplayable' };
 
 let service: FakeMusicService;
 let mix: Store<{
-  mix: { songs: readonly Song[]; off: ReadonlySet<string> } | undefined;
+  mix:
+    | {
+        songs: readonly Song[];
+        hers: readonly Song[];
+        off: ReadonlySet<string>;
+      }
+    | undefined;
 }>;
 let player: PlayerStore;
 let announce: ReturnType<typeof vi.fn<(text: string) => void>>;
@@ -541,8 +548,8 @@ describe('on an iPhone', () => {
 
 describe('songs that are off', () => {
   function turnOff(...ids: string[]) {
-    const { songs = [] } = mix.get().mix ?? {};
-    mix.set({ mix: { songs, off: new Set(ids) } });
+    const { songs = [], hers = songs } = mix.get().mix ?? {};
+    mix.set({ mix: { songs, hers, off: new Set(ids) } });
   }
 
   it('are passed over without a message, and the music carries on', async () => {
@@ -625,7 +632,8 @@ describe('songs that are off', () => {
   });
 
   it('are still off in a new order', async () => {
-    mix.set({ mix: { songs: ['b', 'a', 'c'].map(song), off: new Set(['c']) } });
+    const { mix: next } = mixOf('b', 'a', 'c');
+    mix.set({ mix: { ...next, off: new Set(['c']) } });
     await press(1);
     service.player.finishSong();
     expect(now()).toBe('stopped');
@@ -641,5 +649,113 @@ describe('songs that are off', () => {
     await press(0);
     service.player.finishSong();
     expect(now()).toBe('c playing');
+  });
+});
+
+describe('new songs coming and going among hers', () => {
+  /** The same songs of hers, with others in between. */
+  function mixIn(...ids: string[]) {
+    const { mix: before } = mix.get();
+    if (!before) throw new Error('No mix.');
+    const songs = ids.map((id) => {
+      const known = before.songs.find((one) => one.id === id);
+      return known ?? before.hers.find((one) => one.id === id) ?? song(id);
+    });
+    mix.set({ mix: { ...before, songs } });
+  }
+
+  it('carries on, and then follows the new list', async () => {
+    await press(1);
+    mixIn('a', 'b', 'x', 'c', 'd');
+    expect(now()).toBe('b playing');
+    expect(player.tellStopped('Added.')).toBe('Added.');
+    service.player.finishSong();
+    expect(now()).toBe('x playing');
+    mixIn('a', 'b', 'x', 'c', 'y', 'd');
+    player.skip(1);
+    await settle();
+    expect(now()).toBe('c playing');
+    service.player.finishSong();
+    expect(now()).toBe('y playing');
+  });
+
+  it('goes past those taken out, without calling anything unplayable', async () => {
+    mixIn('a', 'x', 'b', 'c', 'd');
+    await press(0);
+    mixIn('a', 'b', 'c', 'd');
+    service.player.finishSong();
+    expect(now()).toBe('b playing');
+    expect(player.get().unplayable.size).toBe(0);
+    expect(player.get().message).toBeUndefined();
+  });
+
+  it('stops only if the song she is on is taken out', async () => {
+    mixIn('a', 'x', 'b', 'c', 'd');
+    await press(1);
+    expect(now()).toBe('x playing');
+    mixIn('a', 'b', 'c', 'd');
+    expect(now()).toBe('stopped');
+    expect(service.player.now).toBeUndefined();
+    expect(player.tellStopped('Taken out.')).toBe(
+      'Taken out. The music has stopped.',
+    );
+  });
+
+  it('keeps a paused song paused', async () => {
+    await press(1);
+    player.pause();
+    mixIn('a', 'b', 'x', 'c', 'd');
+    expect(now()).toBe('b paused');
+    player.toggle();
+    await settle();
+    service.player.finishSong();
+    expect(now()).toBe('x playing');
+  });
+
+  it('follows the new list when the song she asked for is still loading', async () => {
+    let release = () => {};
+    service.player.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await press(1);
+    mixIn('a', 'b', 'x', 'c', 'd');
+    release();
+    await settle();
+    expect(now()).toBe('b playing');
+    service.player.finishSong();
+    expect(now()).toBe('x playing');
+  });
+
+  it('goes to the new list’s next song if that one can’t be played', async () => {
+    let release = () => {};
+    service.player.failures.b = unplayable;
+    service.player.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await press(1);
+    mixIn('a', 'b', 'x', 'c', 'd');
+    release();
+    await settle();
+    expect(now()).toBe('x playing');
+    service.player.finishSong();
+    expect(now()).toBe('c playing');
+  });
+
+  it('remembers which songs can’t be played', async () => {
+    service.player.failures.b = unplayable;
+    await press(1);
+    expect(player.get().unplayable).toEqual(new Set(['b']));
+    mixIn('a', 'b', 'x', 'c', 'd');
+    expect(player.get().unplayable).toEqual(new Set(['b']));
+  });
+
+  it('offers to play again once there is something new to try', async () => {
+    for (const id of ['a', 'b', 'c', 'd']) {
+      service.player.failures[id] = unplayable;
+    }
+    await press(0);
+    expect(player.get().message?.kind).toBe('none-playable');
+    mixIn('a', 'b', 'x', 'c', 'd');
+    expect(player.get().message).toBeUndefined();
   });
 });

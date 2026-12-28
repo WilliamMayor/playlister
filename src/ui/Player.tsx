@@ -6,6 +6,7 @@ import {
   useContext,
   useLayoutEffect,
   useRef,
+  useSyncExternalStore,
 } from 'react';
 import type { Song } from '../music/types.ts';
 import { useStore, useStores } from '../stores.ts';
@@ -157,6 +158,11 @@ function Title({ song, hasList }: { song: Song; hasList: boolean }) {
   const number = (value: number) => value.toLocaleString('en-GB');
   const where =
     place > 0 ? `${number(place)} of ${number(on.length)}` : 'Turned off';
+  const { mix } = useStores();
+  const isNew = useSyncExternalStore(
+    mix.subscribe,
+    () => mix.get().mix?.newIds.has(song.id) ?? false,
+  );
   const name = (
     // On Saved it isn’t a button, so it keeps the text colour.
     <span className={`name ${hasList ? 'player__link' : ''}`}>
@@ -165,7 +171,9 @@ function Title({ song, hasList }: { song: Song; hasList: boolean }) {
   );
   const detail = (
     <span className="sub">
-      {status === 'loading' ? 'Loading…' : `${where} · ${song.artist}`}
+      {status === 'loading'
+        ? 'Loading…'
+        : `${where} · ${isNew ? 'New · ' : ''}${song.artist}`}
     </span>
   );
   if (!hasList) {

@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   memo,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -17,7 +18,7 @@ import { useStores } from '../stores.ts';
 import { Cover } from './Cover.tsx';
 import { useGlide } from './useGlide.ts';
 
-const rowId = (song: Song) => `song-${song.id}`;
+export const rowId = (song: Pick<Song, 'id'>) => `song-${song.id}`;
 
 /** The list never moves by itself, so this is how she finds the song playing. */
 export function goToSong(song: Song) {
@@ -47,16 +48,20 @@ export const SongOrder = memo(function SongOrder({
   onTick,
 }: SongOrderProps) {
   const { player } = useStores();
-  const { songs, on, albums } = mix;
+  const { songs, hers, on, albums, allAlbums, newIds } = mix;
   const list = useRef<HTMLOListElement>(null);
-  useGlide(list, songs);
-  const hues = useMemo(() => mixHues({ albums }), [albums]);
+  useGlide(list, hers, songs);
+  const hues = useMemo(
+    () => mixHues({ albums, allAlbums }),
+    [albums, allAlbums],
+  );
   const numbers = useMemo(
     () => new Map(on.map(({ id }, index) => [id, index + 1])),
     [on],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new order starts afresh.
-  const tabStop = useMemo(() => createTabStop(player), [player, songs]);
+  const tabStop = useMemo(() => createTabStop(player), [player, hers]);
+  useLayoutEffect(() => tabStop.keepTo(songs), [tabStop, songs]);
   return (
     <div>
       <h2 className="vh">Song order</h2>
@@ -78,6 +83,7 @@ export const SongOrder = memo(function SongOrder({
               key={song.id}
               song={song}
               hue={hues.get(song.id)}
+              isNew={newIds.has(song.id)}
               tabStop={tabStop}
               onTick={onTick}
             />
@@ -95,6 +101,8 @@ interface TabStop {
   subscribe(listener: () => void): () => void;
   isAt(song: Song, part: Part): boolean;
   move(song: Song, part: Part): void;
+  /** Forgets one that isn't in the list any more. */
+  keepTo(songs: readonly Song[]): void;
 }
 
 function createTabStop(player: PlayerStore): TabStop {
@@ -115,6 +123,10 @@ function createTabStop(player: PlayerStore): TabStop {
       const before = last.get();
       if (before?.id !== id || before.part !== part) last.set({ id, part });
     },
+    keepTo(songs) {
+      const at = last.get();
+      if (at && !songs.some(({ id }) => id === at.id)) last.set(undefined);
+    },
   };
 }
 
@@ -123,6 +135,8 @@ const useIsTabStop = (tabStop: TabStop, song: Song, part: Part) =>
 
 interface RowProps {
   song: Song;
+  /** She didn't pick it. */
+  isNew: boolean;
   tabStop: TabStop;
 }
 
@@ -150,6 +164,7 @@ const MixRow = memo(function MixRow({
 /** Whether the song is saved. Pressing the song itself only plays it. */
 function SongBox({
   song,
+  isNew,
   tabStop,
   isOff,
   onTick,
@@ -178,7 +193,7 @@ function SongBox({
       <input
         className="check check--quiet"
         type="checkbox"
-        aria-label={`Include ${song.title}, ${song.artist}`}
+        aria-label={`Include ${song.title}, ${song.artist}${isNew ? ', new' : ''}`}
         aria-disabled={isSaving}
         tabIndex={isTabStop ? 0 : -1}
         checked={!isOff}
@@ -200,6 +215,7 @@ function rowState({ current, status, unplayable }: PlayerState, id: string) {
 
 function SongButton({
   song,
+  isNew,
   hue,
   tabStop,
   isOff,
@@ -257,15 +273,23 @@ function SongButton({
       <span className="row__text">
         <span className="name">{song.title}</span>
         <span className="vh">{isOff ? ', turned off, ' : ', '}</span>
-        {isUnplayable ? (
-          <span className="sub play__off" aria-hidden="true">
-            {/* Keeps the row as tall as it was. */}
-            <span>{detail}</span>
-            <span>Can’t be played</span>
-          </span>
-        ) : (
-          <span className="sub">{detail}</span>
-        )}
+        <span className={`sub ${isUnplayable ? 'sub--cant' : ''}`}>
+          {isNew && (
+            <>
+              <span className="badge">New</span>
+              <span className="vh">,</span>{' '}
+            </>
+          )}
+          {isUnplayable ? (
+            <span aria-hidden="true">
+              <span className="instead">Can’t be played</span>
+              {/* Keeps the row as tall as it was. */}
+              <span className="was">{detail}</span>
+            </span>
+          ) : (
+            detail
+          )}
+        </span>
       </span>
     </button>
   );

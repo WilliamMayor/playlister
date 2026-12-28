@@ -6,6 +6,7 @@ import {
   mockApple,
   startSignedIn,
 } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 let apple: MockApple;
 
@@ -37,6 +38,7 @@ async function openShuffle(page: Page) {
   await page.goto('./#picks');
   await button(page, 'Shuffle 9 songs').click();
   await expect(heading(page)).toHaveText('Here’s your mix');
+  await openOptions(page);
 }
 
 test('each choice gives a new order at once, and is remembered', async ({
@@ -61,6 +63,7 @@ test('each choice gives a new order at once, and is remembered', async ({
   expect([...second].sort()).toEqual([...first].sort());
 
   await page.reload();
+  await openOptions(page);
   await expect(random).toBeChecked();
   expect(await order(page)).toEqual(second);
   await button(page, 'Shuffle again').click();
@@ -79,6 +82,7 @@ test('each choice gives a new order at once, and is remembered', async ({
   await page.goto('./#playlists');
   await button(page, 'Reshuffle Quiet Sunday').click();
   await expect(heading(page)).toHaveText('Here’s your mix');
+  await openOptions(page);
   await expect(random).toBeChecked();
 });
 
@@ -127,6 +131,7 @@ test('there is nothing to choose when no songs are left to shuffle', async ({
   await button(page, 'Add Harbour Lights 2 (Live)').click();
   await page.goto('./#picks');
   await button(page, 'Shuffle 2 songs').click();
+  await openOptions(page);
   await expect(method(page, 'Spread out')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Live recordings' }).check();
   await expect(heading(page)).toHaveText('Not enough songs for a mix');

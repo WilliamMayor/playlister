@@ -6,6 +6,7 @@ import {
   mockApple,
   startSignedIn,
 } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 const NIGHT = 'Night Bus: Live at the Pier';
 /** Among ordinary songs, two that only sound like what she leaves out. */
@@ -45,6 +46,7 @@ async function openShuffle(page: Page) {
   await page.goto('./#picks');
   await button(page, 'Shuffle 14 songs').click();
   await expect(heading(page)).toHaveText('Here’s your mix');
+  await openOptions(page);
 }
 
 /** One ordinary song and one live one. */
@@ -56,6 +58,7 @@ async function openTwoSongs(page: Page, title = 'Here’s your mix') {
   await page.goto('./#picks');
   await button(page, 'Shuffle 2 songs').click();
   await expect(heading(page)).toHaveText(title);
+  await openOptions(page);
 }
 
 test('live recordings and covers are left out, listed and brought back', async ({
@@ -101,6 +104,7 @@ test('live recordings and covers are left out, listed and brought back', async (
   expect([...kept].sort()).toEqual(Object.keys(ids).sort());
 
   await page.reload();
+  await openOptions(page);
   await expect(box(page, 'Live recordings')).toBeChecked();
   await expect(box(page, 'Covers')).toBeChecked();
   expect(await order(page)).toEqual(kept);
@@ -111,6 +115,7 @@ test('live recordings and covers are left out, listed and brought back', async (
     kept.map((title) => ids[title]),
   ]);
   await page.goBack();
+  await openOptions(page);
 
   await box(page, 'Live recordings').uncheck();
   await spoken(page, 'Live recordings are back in. Shuffled again, 13 songs.');
@@ -126,6 +131,7 @@ test('a choice that takes nothing out keeps the order', async ({ page }) => {
   await page.goto('./#picks');
   await button(page, 'Shuffle 7 songs').click();
   await expect(heading(page)).toHaveText('Here’s your mix');
+  await openOptions(page);
   const before = await order(page);
   await box(page, 'Covers').check();
   await spoken(
@@ -247,11 +253,12 @@ test.describe('the list on a wide window', () => {
     await page.mouse.move(900, 300);
     await page.mouse.wheel(0, 350);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
-    const summary = page.locator('summary');
+    const list = page.locator('details:not(.options)');
+    const summary = list.locator('summary');
     await expect(summary).toBeInViewport({ ratio: 1 });
     await summary.click();
     await expect(summary).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('details li')).toBeInViewport({ ratio: 1 });
+    await expect(list.locator('li')).toBeInViewport({ ratio: 1 });
   });
 });
 

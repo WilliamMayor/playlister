@@ -9,6 +9,7 @@ import {
   leaveNothingOut,
   type Mix,
   mixHues,
+  mixIn,
   savedAlbums,
   shuffleMix,
   tooFewOnWords,
@@ -23,12 +24,17 @@ const loose = (id: string) => makeSong({ id, title: id });
 /** Songs in this order, grouped by their album ID. */
 function mixOf(...songs: Song[]): Mix {
   const groups = Map.groupBy(songs, ({ id, albumId }) => albumId ?? id);
+  const albums = [...groups.values()];
   return {
     songs,
+    hers: songs,
+    added: [],
+    newIds: new Set(),
     on: songs,
     off: new Set(),
     startedOff: [],
-    albums: [...groups.values()],
+    albums,
+    allAlbums: albums,
     duplicates: [],
     live: [],
     covers: [],
@@ -68,6 +74,63 @@ describe('the sentence under the heading', () => {
       on('a', '5'),
     );
     expect(describeMix(mix)).toContain('never next to each other');
+  });
+});
+
+describe('with new songs in', () => {
+  const own = mixOf(on('a', '1'), on('b', '2'), on('a', '3'), on('b', '4'));
+  const added = (song: Song, after: number) => ({ song, after });
+  const none = new Set<string>();
+
+  test('hers stay in order, and it says how many are new', () => {
+    const mix = mixIn(own, [added(on('n', 'n1'), 2)], none);
+    expect(mix.songs.map(({ id }) => id)).toEqual(['1', '2', 'n1', '3', '4']);
+    expect(mix.hers).toBe(own.songs);
+    expect(describeMix(mix)).toBe(
+      '5 songs. Songs from the same album are always at least 3 apart. 1 is new.',
+    );
+    const more = mixIn(
+      own,
+      [added(on('n', 'n1'), 2), added(on('m', 'n2'), 4)],
+      new Set(['n2']),
+    );
+    expect(describeMix(more)).toContain(
+      '1 is new. 1 more is turned off, so it won’t be saved.',
+    );
+  });
+
+  test('the spacing counts new songs that share an album', () => {
+    const beside = mixIn(own, [added(on('b', 'n1'), 2)], none);
+    expect(describeMix(beside)).toMatch(/^5 songs, mixed\./);
+    const pair = mixIn(
+      own,
+      [added(on('n', 'n1'), 2), added(on('n', 'n2'), 4)],
+      none,
+    );
+    expect(describeMix(pair)).toContain('at least 3 apart');
+  });
+
+  test('they use up no colours, and share that of her album', () => {
+    const before = mixHues(own);
+    const mix = mixIn(
+      own,
+      [added(on('n', 'n1'), 2), added(on('b', 'n2'), 4)],
+      none,
+    );
+    const hues = mixHues(mix);
+    for (const { id } of own.songs) expect(hues.get(id)).toBe(before.get(id));
+    expect(hues.get('n2')).toBe(before.get('2'));
+    expect(hues.get('n1')).toBeTypeOf('number');
+  });
+
+  test('turning songs on or off keeps the same list', () => {
+    const news = [added(on('n', 'n1'), 2)];
+    const before = mixIn(own, news, none);
+    const after = mixIn(turnOff(own, new Set(['2'])), news, none, before);
+    expect(after.songs).toBe(before.songs);
+    expect(after.on.map(({ id }) => id)).toEqual(['1', 'n1', '3', '4']);
+    const same = mixIn(own, news, none, before);
+    expect(same.on).toBe(before.on);
   });
 });
 

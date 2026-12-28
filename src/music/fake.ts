@@ -94,6 +94,9 @@ function createFakePlayer(): FakePlayer {
     passOver(songIds) {
       passedOver = songIds;
     },
+    reorder(songs) {
+      if (run) order = songs.map(({ id }) => id);
+    },
     pause: () => setPaused(true),
     async resume() {
       const failure = player.resumeFailure;

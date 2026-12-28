@@ -8,6 +8,7 @@ import {
   mockApple,
   startSignedIn,
 } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 let apple: MockApple;
 
@@ -98,6 +99,7 @@ test('songs she turned off stay off, until she starts a new mix', async ({
   expect(await off()).toEqual(expected);
   await expect(boxes(page).nth(13)).not.toBeChecked();
   await expect(boxes(page).nth(14)).not.toBeChecked();
+  await openOptions(page);
   await page.getByRole('radio', { name: 'Completely random' }).check();
   await expect(spoken(page)).toHaveText('Shuffled again, 13 songs.');
   expect(await off()).toEqual(expected);

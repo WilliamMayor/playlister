@@ -620,3 +620,82 @@ describe('songs to pass over', () => {
     expect(apple.lookups.every(({ length }) => length <= 16)).toBe(true);
   });
 });
+
+describe('a list that changes while it plays', () => {
+  const pickIds = (...wanted: (number | string)[]) =>
+    wanted.map((id) => makeSong({ id: `${id}` }));
+
+  it('plays a song put in after the queue was made', async () => {
+    await service.player.play(songs(1, 4));
+    service.player.reorder(pickIds(1, 'new', 2, 3, 4));
+    await settle();
+    expect(apple.heard).toEqual(['1']);
+    for (let times = 0; times < 4; times++) {
+      await apple.finishSong();
+      await settle();
+    }
+    expect(apple.heard).toEqual(['1', '2 (silent)', 'new', '2', '3', '4']);
+    expect(events).not.toContainEqual({
+      state: 'playing',
+      songId: '2 (silent)',
+    });
+    expect(events.at(-1)).toEqual({ state: 'playing', songId: '4' });
+  });
+
+  it('never plays a song that was taken out', async () => {
+    await service.player.play(pickIds(1, 'new', 2, 3));
+    service.player.reorder(pickIds(1, 2, 3));
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard).toEqual(['1', 'new (silent)', '2']);
+    expect(events.at(-1)).toEqual({ state: 'playing', songId: '2' });
+  });
+
+  it('goes on if a song taken out was next, and can’t load', async () => {
+    await service.player.play(pickIds(1, 'new', 2, 3));
+    apple.failures.new = musicKitError('CONTENT_UNAVAILABLE');
+    service.player.reorder(pickIds(1, 2, 3));
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard).toEqual(['1', '2']);
+  });
+
+  it('adds songs to the end of a queue that is still right', async () => {
+    await service.player.play(songs(1, 3));
+    service.player.reorder([...songs(1, 3), makeSong({ id: 'new' })]);
+    await settle();
+    for (let times = 0; times < 3; times++) {
+      await apple.finishSong();
+      await settle();
+    }
+    expect(apple.heard).toEqual(['1', '2', '3', 'new']);
+  });
+
+  it('starts the right song if it changes between two', async () => {
+    await service.player.play(songs(1, 17));
+    await settle();
+    // Leaves only one that it has yet to look up.
+    service.player.passOver(new Set(ids(2, 16)));
+    let release = () => {};
+    apple.holdLookups = new Promise((resolve) => {
+      release = resolve;
+    });
+    await apple.finishSong();
+    await settle();
+    service.player.reorder(pickIds(1, 'new', ...ids(2, 17)));
+    release();
+    apple.holdLookups = undefined;
+    await settle();
+    expect(apple.heard.at(-1)).toBe('new');
+    await apple.finishSong();
+    await settle();
+    expect(apple.heard.at(-1)).toBe('17');
+  });
+
+  it('plays nothing when nothing was playing', async () => {
+    service.player.reorder(songs(1, 3));
+    await settle();
+    expect(apple.heard).toEqual([]);
+    expect(apple.lookups).toEqual([]);
+  });
+});
