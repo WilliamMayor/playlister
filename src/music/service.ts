@@ -1,3 +1,4 @@
+import type { RandomSource } from '../shuffle/random.ts';
 import type {
   Album,
   NewPlaylist,
@@ -45,6 +46,21 @@ export interface MusicService {
   getArtistAlbums(artistId: string, options?: ListOptions): Promise<Album[]>;
   /** In album order. May include songs marked `unavailable`. */
   getAlbumSongs(albumId: string, options?: ListOptions): Promise<Song[]>;
+
+  /**
+   * Songs like these, by artists who aren't in them: one for each new artist,
+   * best match first. Returns only good matches, so often fewer than `max`, and
+   * maybe none. If there are more, `random` decides which.
+   *
+   * If the service could only answer in part, returns what it found. It rejects
+   * if that is nothing.
+   */
+  getRelatedSongs(
+    songs: readonly Song[],
+    max: number,
+    random: RandomSource,
+    options?: RequestOptions,
+  ): Promise<Song[]>;
 
   getLibraryPlaylists(options?: ListOptions): Promise<Playlist[]>;
   /** In playlist order. */
