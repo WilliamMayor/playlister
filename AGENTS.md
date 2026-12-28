@@ -47,7 +47,6 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
 | `scripts/` | Build and test scripts. Node runs `.ts` files directly |
 | `.github/workflows/` | Checks on pull requests, and publishing to GitHub Pages. Lint changes with `actionlint` |
-| `.github/ISSUE_TEMPLATE/problem.yml` | The form behind "Report a problem" in the footer, which links to it by file name |
 | `docs/going-live.md` | Publishing, the Apple key, and what keeps the site running |
 
 Unit tests sit beside the code as `name.test.ts`.

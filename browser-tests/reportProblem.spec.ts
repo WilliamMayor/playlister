@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes, tabTo } from './accessibility.ts';
 import { mockApple, startSignedIn } from './mockApple.ts';
@@ -57,19 +56,15 @@ async function checkRing(page: Page) {
   expect(problems).toEqual([]);
 }
 
-test('leads to the form, and says first that it is public', async ({
-  page,
-}) => {
+test('leads to the form, and says first what to expect', async ({ page }) => {
   await page.goto('./');
   await expect(link(page)).toHaveAttribute(
     'href',
-    'https://github.com/WilliamMayor/playlister/issues/new?template=problem.yml',
+    'https://docs.google.com/forms/d/e/1FAIpQLSeFTKOxH8JAARE-lJ-uoZYBdiYCL1iasiU8gLunAe6QvQvYQw/viewform',
   );
-  // GitHub ignores a template it can't find, and the warning with it.
-  expect(existsSync('.github/ISSUE_TEMPLATE/problem.yml')).toBe(true);
   await expect(link(page)).toHaveAttribute('target', '_blank');
   await expect(link(page)).toHaveAccessibleDescription(
-    'Opens GitHub in a new tab. You need a GitHub account, and anyone can read what you write.',
+    'Opens a Google form in a new tab. You don’t need an account, and your answers aren’t public.',
   );
   await expect(page.locator('#report-hint')).toBeVisible();
 });

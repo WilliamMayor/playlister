@@ -111,7 +111,7 @@ function Shell() {
       <footer className="foot stack stack--1">
         <div className="foot__report">
           <a
-            href="https://github.com/WilliamMayor/playlister/issues/new?template=problem.yml"
+            href="https://docs.google.com/forms/d/e/1FAIpQLSeFTKOxH8JAARE-lJ-uoZYBdiYCL1iasiU8gLunAe6QvQvYQw/viewform"
             target="_blank"
             rel="noreferrer"
             aria-describedby="report-hint"
@@ -119,8 +119,8 @@ function Shell() {
             Report a problem
           </a>
           <p id="report-hint">
-            Opens GitHub in a new tab. You need a GitHub account, and anyone can
-            read what you write.
+            Opens a Google form in a new tab. You don’t need an account, and
+            your answers aren’t public.
           </p>
         </div>
         <p>
