@@ -23,9 +23,10 @@ import { pickRandom, type RandomSource, shuffled } from './random.ts';
  *   goes no further: an artist can be back after one other song.
  *
  * Some mixes can't meet the last three in full. Those get the best of several
- * tries, improved by swapping songs, and never put an album side by side if that can be avoided. Album gaps
- * come before artists. An artist with more than half the songs has to repeat, so
- * those repeats are spread out instead of being left for the end.
+ * tries, improved by swapping songs, and never put an album side by side if that
+ * can be avoided. Album gaps come before artists. An artist with more than half
+ * the songs has to repeat, so those repeats are spread out instead of being left
+ * for the end.
  *
  * Artists match only if their whole names do, so "Queen" can still play next to
  * "Queen & David Bowie".
@@ -34,8 +35,8 @@ const LOOSENESS = 0.9;
 /** Three fifths, as a fraction so that rounding up is exact. */
 const MIN_GAP = { top: 3, bottom: 5 };
 const MAX_TRIES = 40;
-/** How many tries before leaving repeats for swaps, which do more for less. */
-const MAX_REPEAT_TRIES = 8;
+/** How many tries can use new track orders, which are slow for long albums. */
+const MAX_TRACK_ORDER_TRIES = 8;
 /** Limits on the swaps tried when improving an order, to bound the time. */
 const SWAPS_PER_SONG = 50;
 const MAX_SWAPS = 20_000;
@@ -233,8 +234,8 @@ function mergeAlbums(
   let looseness = LOOSENESS;
   let avoidRepeats = true;
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
-    // Another track order can fix a compilation's repeats. Slow for long ones.
-    if (attempt > 0 && attempt < MAX_REPEAT_TRIES)
+    // Another track order can fix a compilation's repeats.
+    if (attempt > 0 && attempt < MAX_TRACK_ORDER_TRIES)
       current = queues.map((queue) =>
         countByArtist(queue, artists).size > 1
           ? orderTracks(queue, artists, random)
@@ -252,11 +253,7 @@ function mergeAlbums(
       (result.shortfall === best.shortfall && result.repeats < best.repeats)
     )
       best = result;
-    if (
-      best.shortfall === 0 &&
-      (best.repeats <= fewestRepeats || attempt + 1 >= MAX_REPEAT_TRIES)
-    )
-      break;
+    if (best.shortfall === 0 && best.repeats <= fewestRepeats) break;
     // Less looseness makes the gaps easier to keep. So can ignoring artists, so
     // that is tried every other time.
     if (result.shortfall > 0) {
@@ -385,7 +382,8 @@ function swapRepeats(
     const album: Placed = {
       songs: inOrder,
       places: inOrder.map((song) => placeOf.get(song) ?? 0),
-      minGap: findMinGap(queue.length, order.length),
+      // It can be 1 in a very short list, which would allow side by side.
+      minGap: Math.max(2, findMinGap(queue.length, order.length)),
       apart: Math.min(
         findTrackDistance(queue.length),
         findClosestNeighbours(inOrder, neighbours),

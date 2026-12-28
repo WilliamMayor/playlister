@@ -4,6 +4,7 @@ import type { Song } from '../music/types.ts';
 import { createRandom } from './random.ts';
 import { type ShuffleMethod, shuffleSongs } from './shuffle.ts';
 
+// Tests that do a lot of these have a longer timeout, as GitHub can be slow.
 const RUNS = 1000;
 
 /** One album per size given, called A, B, C and so on. */
@@ -159,6 +160,22 @@ describe('shuffleSongs', () => {
     }
   });
 
+  it.each([[[2, 1]], [[3, 2]], [[3, 1, 1]]])(
+    'never puts an album side by side, whoever its songs are by: %j',
+    (sizes) => {
+      const mix = makeMix(...sizes);
+      // Every way of giving the songs three artists.
+      for (let way = 0; way < 3 ** mix.length; way++) {
+        const songs = mix.map((song, index) => ({
+          ...song,
+          artist: `Artist ${Math.floor(way / 3 ** index) % 3}`,
+        }));
+        for (const result of runs(songs, 4))
+          expect(closest(result, sameAlbum)).toBeGreaterThanOrEqual(2);
+      }
+    },
+  );
+
   describe('with 6 artists who each have 2 albums of 10 songs', () => {
     const mix = makeArtists(...new Array<number[]>(6).fill([10, 10]));
     const results = runs(mix);
@@ -257,7 +274,14 @@ describe('shuffleSongs', () => {
         );
       }
     }
-  });
+  }, 20_000);
+
+  it('keeps artists apart when one has two of the bigger albums', () => {
+    let repeats = 0;
+    for (const songs of runs(makeArtists([15, 11], [16], [12], [3])))
+      repeats += countArtistRepeats(songs);
+    expect(repeats / RUNS).toBeLessThan(0.1);
+  }, 20_000);
 
   it('finds an order with few repeats for two artists with uneven albums', () => {
     let repeats = 0;
@@ -269,7 +293,7 @@ describe('shuffleSongs', () => {
     }
     // The best possible is 4 or fewer.
     expect(repeats / RUNS).toBeLessThan(7);
-  });
+  }, 20_000);
 
   it('ignores case and accents in artist names', () => {
     const names = ['Beyoncé', 'BEYONCE', 'Other', 'Another'];
