@@ -43,7 +43,10 @@ export interface MusicPlayer {
    */
   play(songs: readonly Song[]): Promise<void>;
   pause(): void;
-  /** Carries on from the same point after `pause`. */
+  /**
+   * Carries on from the same point after `pause`. If it rejects as `unknown`,
+   * `play` may still work, or give the reason.
+   */
   resume(): Promise<void>;
   /** Forgets the songs too, so only `play` can follow. */
   stop(): void;

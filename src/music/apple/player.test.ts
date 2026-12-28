@@ -352,3 +352,163 @@ it('does not mind the next song failing to load early', async () => {
   expect(events).toEqual([]);
   expect(kit.instance.nowPlayingItem?.id).toBe('1');
 });
+
+/** Holds back lookups until the function it returns is called. */
+function holdLookups() {
+  let release = () => {};
+  apple.holdLookups = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    apple.holdLookups = undefined;
+    release();
+    return settle();
+  };
+}
+const pick = (...wanted: number[]) =>
+  wanted.map((id) => makeSong({ id: `${id}` }));
+
+it('is not held up for ever by a lookup that never answers', async () => {
+  holdLookups();
+  const stalled = service.player.play(songs(1, 40));
+  await vi.advanceTimersByTimeAsync(30_000);
+  service.player.stop();
+  apple.holdLookups = undefined;
+  await service.player.play(songs(1, 40));
+  expect(apple.heard).toEqual(['1']);
+  await expect(Promise.race([stalled, 'waiting'])).resolves.toBe('waiting');
+});
+
+it('looks up more songs even if an earlier lookup for more never answers', async () => {
+  await service.player.play(songs(1, 40));
+  holdLookups();
+  await service.player.play(songs(13, 40));
+  await vi.advanceTimersByTimeAsync(10_000);
+  apple.holdLookups = undefined;
+  await service.player.play(songs(14, 40));
+  for (let song = 14; song < 40; song++) {
+    await apple.finishSong();
+    await settle();
+  }
+  expect(apple.heard).toEqual(['1', '13', ...ids(14, 40)]);
+});
+
+it('recovers if an abandoned lookup replaces the queue later', async () => {
+  const release = holdLookups();
+  void service.player.play(songs(1, 5));
+  await vi.advanceTimersByTimeAsync(10_000);
+  apple.holdLookups = undefined;
+  await service.player.play(songs(30, 34));
+  expect(apple.heard).toEqual(['30']);
+  await release();
+  expect(kit.instance.nowPlayingItem?.id).toBe('30');
+  await apple.finishSong();
+  await settle();
+  expect(apple.heard).toEqual(['30', '30', '31']);
+  expect(events.at(-1)).toEqual({ state: 'playing', songId: '31' });
+});
+
+it('does not start by itself if that happens while she has paused', async () => {
+  const release = holdLookups();
+  void service.player.play(songs(1, 5));
+  await vi.advanceTimersByTimeAsync(10_000);
+  apple.holdLookups = undefined;
+  await service.player.play(songs(30, 34));
+  service.player.pause();
+  await release();
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+  // The songs in the queue are no longer hers.
+  await expect(service.player.resume()).rejects.toMatchObject(
+    failure('unknown'),
+  );
+  expect(apple.heard).toEqual(['30']);
+});
+
+it('recovers if that happens while another song loads', async () => {
+  const release = holdLookups();
+  void service.player.play(songs(1, 5));
+  await vi.advanceTimersByTimeAsync(10_000);
+  apple.holdLookups = undefined;
+  let load = () => {};
+  apple.hold = new Promise<void>((resolve) => {
+    load = resolve;
+  });
+  const second = service.player.play(songs(30, 34));
+  await settle();
+  await release();
+  load();
+  await second;
+  await apple.finishSong();
+  await settle();
+  expect(kit.instance.nowPlayingItem?.id).toBe('31');
+  expect(apple.heard).not.toContain('2');
+});
+
+it('never follows a new order with songs from the old one', async () => {
+  await service.player.play(songs(1, 40));
+  const release = holdLookups();
+  // Near enough to the end of the queue to look up 17 onwards.
+  await service.player.play(songs(13, 40));
+  const starting = service.player.play(pick(16, 1, 2, 3));
+  await settle();
+  await release();
+  await starting;
+  await apple.finishSong();
+  await settle();
+  await apple.finishSong();
+  await settle();
+  expect(apple.heard).toEqual(['1', '13', '16', '1', '2']);
+});
+
+it('never does so even if the old songs arrive very late', async () => {
+  await service.player.play(songs(1, 40));
+  const release = holdLookups();
+  await service.player.play(songs(13, 40));
+  const starting = service.player.play(pick(16, 1, 2, 3));
+  await vi.advanceTimersByTimeAsync(10_000);
+  apple.holdLookups = undefined;
+  await starting;
+  await release();
+  await apple.finishSong();
+  await settle();
+  const heard = apple.heard.filter((id) => !id.endsWith('(silent)'));
+  expect(heard).toEqual(['1', '13', '16', '1']);
+  expect(events.at(-1)).toEqual({ state: 'playing', songId: '1' });
+});
+
+it('says so if MusicKit does not carry on after a pause', async () => {
+  await service.player.play(songs(1, 4));
+  service.player.pause();
+  await settle();
+  apple.ignoresPlay = true;
+  const resuming = service.player.resume();
+  resuming.catch(() => {});
+  await settle();
+  await expect(resuming).rejects.toMatchObject(failure('unknown'));
+});
+
+it('can be paused while it looks up the next song by itself', async () => {
+  await service.player.play(songs(1, 16));
+  await service.player.play(songs(1, 17));
+  apple.lookupError = musicKitError('REQUEST_ERROR');
+  await service.player.play(songs(16, 17));
+  await settle();
+  const release = holdLookups();
+  await apple.finishSong();
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'loading', songId: '16' });
+  service.player.pause();
+  await release();
+  expect(apple.heard.at(-1)).toBe('16');
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+});
+
+it('tries refused songs again for another account', async () => {
+  apple.notFound = ['2'];
+  await service.player.play(songs(1, 3));
+  await service.signOut();
+  await service.signIn().catch(() => {});
+  apple.notFound = [];
+  await service.player.play(songs(2, 3));
+  expect(apple.heard).toEqual(['1', '2']);
+});

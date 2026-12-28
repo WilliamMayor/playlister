@@ -34,6 +34,10 @@ export interface FakePlayback {
   failures: Record<string, Error>;
   /** Makes the next lookup fail. */
   lookupError?: Error | undefined;
+  /** Holds back the reply to each lookup made while this is set. */
+  holdLookups?: Promise<void> | undefined;
+  /** `play()` does nothing and says nothing, as for a lost connection. */
+  ignoresPlay: boolean;
   isSubscribed: boolean | Error;
   /** False in a browser without copy protection. */
   canPlayFull: boolean;
@@ -75,8 +79,9 @@ export function createFakePlayback(tell: Tell) {
     tell('nowPlayingItemDidChange', { item });
   }
 
-  function lookUp(ids: string[]): MediaItem[] {
+  async function lookUp(ids: string[]): Promise<MediaItem[]> {
     fake.lookups.push(ids);
+    if (fake.holdLookups) await fake.holdLookups;
     if (fake.lookupError) {
       const error = fake.lookupError;
       fake.lookupError = undefined;
@@ -140,14 +145,15 @@ export function createFakePlayback(tell: Tell) {
       return fake.isSubscribed;
     },
     async setQueue({ songs }: { songs: string[] }) {
-      const found = lookUp(songs);
+      const found = await lookUp(songs);
       await instance.stop();
       items = found;
       position = -1;
       if (!found.length) throw musicKitError('CONTENT_UNAVAILABLE');
     },
     async playLater({ songs }: { songs: string[] }) {
-      items = [...items, ...lookUp(songs)];
+      const found = await lookUp(songs);
+      items = [...items, ...found];
     },
     async changeToMediaItem(id: string) {
       const index = items.findIndex((item) => item.id === id);
@@ -155,7 +161,7 @@ export function createFakePlayback(tell: Tell) {
       await start(index);
     },
     async play() {
-      if (current) become(playback.playing);
+      if (current && !fake.ignoresPlay) become(playback.playing);
     },
     async pause() {
       if (current) become(playback.paused);
@@ -173,6 +179,7 @@ export function createFakePlayback(tell: Tell) {
     notFound: [],
     leftOut: [],
     failures: {},
+    ignoresPlay: false,
     isSubscribed: true,
     canPlayFull: true,
     become,

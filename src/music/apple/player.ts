@@ -11,6 +11,13 @@ import type { Session } from './session.ts';
 const BATCH = 16;
 const FEW_LEFT = 4;
 
+/**
+ * How long a lookup may hold up the next. MusicKit can't abandon one, so it may
+ * still change the queue after this. Shorter than she is left waiting for a
+ * song, so that "Try again" isn't held up by what failed.
+ */
+const LOOKUP_MS = 10_000;
+
 /** MusicKit says "playing" for a moment before a song has loaded. */
 const SETTLE_MS = 100;
 
@@ -40,6 +47,9 @@ interface PlaybackError {
   data?: unknown;
 }
 
+const isGoing = ({ playbackState }: MusicKitInstance) =>
+  playbackState === STATE.playing || LOADING_STATES.includes(playbackState);
+
 const isUnplayable = (error: unknown) =>
   error instanceof MusicServiceError && error.failure.kind === 'unplayable';
 
@@ -61,10 +71,18 @@ export function createApplePlayer(session: Session): MusicPlayer {
   let heardId: string | undefined;
   let isPreview = false;
   let hasNoProtection = false;
-  let isExtending = false;
+  /** So that it doesn't carry on by itself once she has. */
+  let isPaused = false;
+  /** The run that is looking up more songs. */
+  let extending: symbol | undefined;
+  /** How often an abandoned lookup has replaced the queue. */
+  let lateQueues = 0;
   let settling: ReturnType<typeof setTimeout> | undefined;
   let lastReport = '';
-  /** Lookups take turns, or an earlier one could replace a later queue. */
+  /**
+   * Lookups take turns, or an earlier one could replace a later queue. This
+   * resolves once the last has finished, or has had long enough.
+   */
   let lastLookup: Promise<unknown> = Promise.resolve();
 
   function emit(event: PlayerEvent) {
@@ -121,7 +139,17 @@ export function createApplePlayer(session: Session): MusicPlayer {
 
   function lookUp(action: () => Promise<unknown>): Promise<unknown> {
     const mine = lastLookup.then(action);
-    lastLookup = mine.catch(() => {});
+    lastLookup = lastLookup.then(
+      () =>
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, LOOKUP_MS);
+          const finish = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          mine.then(finish, finish);
+        }),
+    );
     return mine;
   }
 
@@ -154,6 +182,18 @@ export function createApplePlayer(session: Session): MusicPlayer {
     );
   }
 
+  /** Whether MusicKit would go on to the right songs from here. */
+  const isInStep = (music: MusicKitInstance) =>
+    isQueued(music, [currentId ?? '', ...after(currentId)]);
+
+  /** MusicKit has stopped, and has songs that nobody wants any more. */
+  function recoverFromLateQueue() {
+    lateQueues++;
+    // While starting, `begin` sees to it, and after a pause `resume` does.
+    if (!run || isStarting || isPaused || !currentId) return;
+    void carryOn([currentId, ...after(currentId)]);
+  }
+
   /** Puts these songs in the queue, or as many as one lookup can. */
   async function fillQueue(
     music: MusicKitInstance,
@@ -170,7 +210,8 @@ export function createApplePlayer(session: Session): MusicPlayer {
           music.repeatMode = 0;
           music.autoplayEnabled = false;
           await music.setQueue({ songs: batch });
-          noteLeftOut(music, batch);
+          if (run === mine) noteLeftOut(music, batch);
+          else recoverFromLateQueue();
         });
         return;
       } catch (error) {
@@ -187,6 +228,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
   async function begin(rest: readonly string[], mine: symbol) {
     const [first = ''] = rest;
     isStarting = true;
+    isPaused = false;
     try {
       const music = await session.connect();
       if (run !== mine) return;
@@ -197,15 +239,26 @@ export function createApplePlayer(session: Session): MusicPlayer {
       // Not waited for yet: iPhones want MusicKit to act during the press.
       const subscription = requireSubscription(music);
       subscription.catch(() => {});
-      if (!isQueued(music, rest)) await fillQueue(music, rest, mine);
-      await subscription;
-      if (run !== mine) return;
-      if (refused.has(first)) {
-        throw new MusicServiceError({ kind: 'unplayable' });
-      }
-      isPreview = false;
-      music.volume = 1;
-      await music.changeToMediaItem(first);
+      let seen: number;
+      do {
+        // One on its way could still add songs from an earlier order.
+        await lastLookup;
+        if (run !== mine) return;
+        if (!isQueued(music, rest)) await fillQueue(music, rest, mine);
+        seen = lateQueues;
+        await subscription;
+        if (run !== mine) return;
+        if (refused.has(first)) {
+          throw new MusicServiceError({ kind: 'unplayable' });
+        }
+        isPreview = false;
+        music.volume = 1;
+        try {
+          await music.changeToMediaItem(first);
+        } catch (error) {
+          if (seen === lateQueues) throw error;
+        }
+      } while (run === mine && seen !== lateQueues);
       if (run !== mine) {
         // Stopped too late to keep it from starting.
         if (!run) silence();
@@ -247,6 +300,8 @@ export function createApplePlayer(session: Session): MusicPlayer {
   async function carryOn(rest: readonly string[]) {
     const mine = Symbol('carry on');
     run = mine;
+    // Nothing can be heard, and looking songs up may take a while.
+    if (currentId) tell('loading', currentId);
     for (const [index, id] of rest.entries()) {
       try {
         await begin(rest.slice(index), mine);
@@ -295,6 +350,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
             : undefined;
     if (!state) return;
     if (state === 'playing') heardId = songId;
+    isPaused = state === 'paused';
     tell(state, songId);
   }
 
@@ -318,28 +374,36 @@ export function createApplePlayer(session: Session): MusicPlayer {
     void carryOn(next);
   }
 
-  async function extend() {
-    if (!kit || !run || isExtending) return;
-    const music = kit;
-    const mine = run;
+  /** The songs to add to the queue, if it needs any. */
+  function findMore(music: MusicKitInstance): string[] {
     const queued = queuedIds(music);
     const left = queued.length - 1 - queued.indexOf(currentId ?? '');
-    const batch = after(queued.at(-1))
+    // Out of step, it is looked up afresh once it reaches the wrong song.
+    if (left > FEW_LEFT || !isInStep(music)) return [];
+    return after(queued.at(-1))
       .filter((id) => !refused.has(id))
       .slice(0, BATCH);
-    if (left > FEW_LEFT || !batch.length) return;
-    isExtending = true;
+  }
+
+  async function extend() {
+    if (!kit || !run || extending === run) return;
+    const music = kit;
+    const mine = run;
+    if (!findMore(music).length) return;
+    extending = mine;
     try {
       await lookUp(async () => {
-        if (run !== mine) return;
+        // Again, as an earlier lookup may have finished since.
+        const batch = run === mine ? findMore(music) : [];
+        if (!batch.length) return;
         await music.playLater({ songs: batch });
-        noteLeftOut(music, batch);
+        if (run === mine) noteLeftOut(music, batch);
       });
     } catch (error) {
       // The next song tries again, and running out looks them up afresh.
       noteNotFound(error);
     } finally {
-      isExtending = false;
+      if (extending === mine) extending = undefined;
     }
   }
 
@@ -369,7 +433,16 @@ export function createApplePlayer(session: Session): MusicPlayer {
     music.addEventListener('nowPlayingItemDidChange', ({ item }) => {
       if (!item || !run) return;
       if (item.playbackType === PREVIEW) guardAgainstPreview();
-      if (isStarting || !order.includes(item.id)) return;
+      if (isStarting) return;
+      const rest = after(currentId);
+      const next = rest.find((id) => !refused.has(id));
+      if (item.id !== currentId && item.id !== next && !isInStep(music)) {
+        // An abandoned lookup added this song. It will start, even after a stop.
+        music.volume = 0;
+        void carryOn(rest);
+        return;
+      }
+      if (!order.includes(item.id)) return;
       currentId = item.id;
       // At once: a song never told of would seem to have been passed over.
       tell('loading', item.id);
@@ -396,6 +469,11 @@ export function createApplePlayer(session: Session): MusicPlayer {
     music.addEventListener('mediaPlaybackError', recover);
   }
 
+  session.onStateChange(() => {
+    // Another account, perhaps in another country, may be able to play them.
+    if (session.getState() === 'signed-out') refused.clear();
+  });
+
   return {
     async play(songs) {
       forget();
@@ -414,13 +492,30 @@ export function createApplePlayer(session: Session): MusicPlayer {
       void extend();
     },
     pause() {
+      if (isStarting) {
+        // Between songs. There is nothing to pause yet, only to call off.
+        forget();
+        silence();
+        return;
+      }
+      isPaused = true;
       kit?.pause().catch(() => {});
     },
     async resume() {
+      // Without a song, MusicKit would choose one from its queue.
+      if (!kit?.nowPlayingItem)
+        throw new MusicServiceError({ kind: 'unknown' });
+      isPaused = false;
       try {
-        await kit?.play();
+        await kit.play();
       } catch (cause) {
         throw new MusicServiceError(await explain(cause), { cause });
+      }
+      // It hides some failures, such as a lost connection.
+      if (isGoing(kit)) return;
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      if (!isPaused && !isGoing(kit)) {
+        throw new MusicServiceError({ kind: 'unknown' });
       }
     },
     stop() {
