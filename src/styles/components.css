@@ -6,7 +6,9 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
-  scroll-padding: 5rem 0 8rem;
+  /* --tray-height is set where the player is, as its messages change it. The
+     other trays are always about as tall as this. */
+  scroll-padding: 5rem 0 calc(var(--tray-height, 7rem) + var(--space-4));
 }
 body {
   margin: 0;
@@ -191,7 +193,12 @@ button {
   position: relative;
   border-color: var(--color-line);
 }
-.add--wait::after {
+.add--turning {
+  position: relative;
+}
+.add--wait::after,
+.add--turning::after,
+.play__mark--wait::after {
   content: "";
   position: absolute;
   inset: -1px;
@@ -267,7 +274,7 @@ main {
   font-size: var(--text-sm);
 }
 .has-tray .foot {
-  padding-bottom: 7rem;
+  padding-bottom: calc(var(--tray-height, 6rem) + var(--space-4));
 }
 .stack {
   --stack: var(--space-4);
@@ -311,6 +318,12 @@ main {
 /* A song with no known album: neutral, not a colour that suggests one */
 .strip .strip__none {
   background: var(--color-control);
+}
+/* A song she didn't pick */
+.strip .strip__new {
+  align-self: end;
+  height: 50%;
+  background: var(--color-text);
 }
 .strip--many {
   gap: 0;
@@ -569,8 +582,14 @@ main {
   color: var(--color-text);
   text-decoration: none;
 }
-.row--off .name {
+.row--off .name,
+.play--off .name {
   color: var(--color-text-muted);
+}
+/* Turned off in the mix: crossed out, with an empty box. The cover never changes. */
+.row--out .name {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
 }
 .album .name {
   display: -webkit-box;
@@ -619,6 +638,149 @@ a.name:hover {
   min-height: var(--target);
   text-decoration: none;
   font-weight: var(--weight-strong);
+}
+
+/* A song that plays when pressed. The row keeps the line between songs, and the
+   button fills it. */
+.row--song {
+  gap: 0;
+  padding-block: 0;
+}
+.play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  position: relative;
+  min-height: 4rem;
+  /* Reaches past the text on both sides, which stays on the margin */
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-2) var(--space-2) var(--space-2)
+    calc(var(--space-2) - 4px);
+  border: 0;
+  border-inline-start: 4px solid transparent;
+  background: none;
+  text-align: start;
+  transition: background var(--duration-quick);
+}
+.row--song .play {
+  margin-inline-end: 0;
+}
+.play:hover {
+  background: var(--color-sunk);
+}
+.play:focus-visible {
+  outline-offset: -3px; /* inside, so that the next song doesn't cover it */
+}
+/* The number, with the mark below it. The list sets --digits to the length of
+   the longest number, so that covers line up. */
+.play__side {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: max(1.5rem, calc(var(--digits, 2) * 1ch));
+}
+.play__side .num {
+  min-width: 0;
+  line-height: 1.2;
+}
+.play__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-round);
+  color: var(--color-accent);
+}
+.play__mark .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.play__mark .icon,
+.player__row .icon {
+  fill: currentColor;
+}
+/* The song she is on, playing or paused */
+.play[aria-current] {
+  border-inline-start-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.play[aria-current] .play__mark {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.play__mark--wait::after {
+  inset: -4px;
+}
+.play--off {
+  cursor: default;
+}
+/* The words cover the artist, so that the row keeps its height */
+.sub--cant {
+  position: relative;
+}
+.sub--cant .instead {
+  position: absolute;
+  white-space: nowrap;
+}
+.sub--cant .was {
+  visibility: hidden;
+}
+/* A word, not a colour: colours already stand for albums and what is playing */
+.badge {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--color-text); /* all that is left in forced colours */
+  border-radius: var(--radius-cover);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+}
+.row--out .badge {
+  border-color: var(--color-control);
+  background: none;
+  color: var(--color-text-muted);
+}
+/* The label is the target: 44px wide and the whole height of the row. The box is
+   on the page margin, so the target reaches past it. */
+.tick {
+  isolation: isolate; /* keeps the box under what sticks to the window */
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  margin-inline-end: calc((1.5rem - var(--target)) / 2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* Always read out, and shown where there is likely to be a keyboard */
+@media not ((hover: hover) and (pointer: fine)) {
+  .keys {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Browsers draw transparent edges here, so only the current song may have one */
+@media (forced-colors: active) {
+  .play {
+    border-inline-start-color: ButtonFace;
+  }
+  .play[aria-current] {
+    border-inline-start-color: Highlight;
+  }
+  .play[aria-disabled="true"] .name {
+    color: GrayText;
+  }
 }
 
 /* Panels, notes */
@@ -674,6 +836,21 @@ details summary + * {
 }
 details[open] summary .icon {
   transform: rotate(180deg);
+}
+/* The heading, with the choices in use on a line below it */
+.options summary {
+  flex-wrap: wrap;
+  row-gap: 0;
+  align-content: center;
+}
+.options summary[hidden] {
+  display: none;
+}
+.options .now {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
 }
 .skel {
   background: var(--color-sunk);
@@ -771,6 +948,23 @@ progress {
 .check[type="radio"][aria-disabled="true"]:checked::after {
   background: var(--color-text-muted);
 }
+/* Outlined, not filled: there is one beside every song */
+.check--quiet:checked {
+  border-color: var(--color-control);
+  background: var(--color-surface);
+}
+.check--quiet:checked::after {
+  border-color: var(--color-accent);
+}
+.tick:hover .check--quiet:not([aria-disabled="true"]) {
+  border-color: var(--color-text);
+}
+.check--quiet[aria-disabled="true"] {
+  background: var(--color-sunk);
+}
+.check--quiet[aria-disabled="true"]::after {
+  border-color: var(--color-text-muted);
+}
 @media (forced-colors: active) {
   .check {
     appearance: auto;
@@ -813,6 +1007,101 @@ progress {
   flex: 1 1 8rem;
   padding-inline: var(--space-2);
 }
+.tray__line {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+}
+/* Looks like a link, but goes nowhere that has an address */
+.textlink {
+  min-height: var(--target);
+  margin-block: calc((1lh - var(--target)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+/* The player: first in the tray, above its buttons */
+.player {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.player__row,
+.player__song {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.player__song {
+  flex: 1;
+  min-width: 0;
+}
+.player__text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--target);
+  display: grid;
+  align-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.player__text > :not(.vh) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.player__link {
+  color: var(--color-accent);
+}
+.player__text:hover .player__link {
+  text-decoration: underline;
+}
+.player__start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-weight: var(--weight-strong);
+}
+.player__skips {
+  display: flex;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+.add[aria-disabled="true"] {
+  color: var(--color-control);
+  cursor: default;
+}
+.tray .note {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+}
+.tray .note h2 {
+  font-size: var(--text-md);
+}
+.note > .add {
+  margin: calc(-1 * var(--space-2));
+}
+.player__start[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.player__start[aria-disabled="true"] .add {
+  color: inherit;
+}
+.tray .note .btn {
+  flex: none;
+  padding-inline: var(--space-4);
+}
 .side {
   display: none;
 }
@@ -821,7 +1110,7 @@ progress {
   z-index: 4;
   left: var(--gutter);
   right: var(--gutter);
-  bottom: 7rem;
+  bottom: calc(var(--tray-height, 6rem) + var(--space-4));
   max-width: 28rem;
   margin-inline: auto;
   display: flex;
@@ -845,10 +1134,10 @@ progress {
 }
 /* Room to scroll the focused control clear of the message */
 html:has(.toast) {
-  scroll-padding-bottom: 12.5rem;
+  scroll-padding-bottom: calc(var(--tray-height, 6rem) + 6.5rem);
 }
 .has-tray:has(.toast) .foot {
-  padding-bottom: 12rem;
+  padding-bottom: calc(var(--tray-height, 6rem) + 6rem);
 }
 .app:not(.has-tray) .toast {
   bottom: var(--space-5);
@@ -888,7 +1177,26 @@ html:has(.toast) {
     position: static;
   }
   .has-tray .foot {
-    padding-bottom: var(--space-5);
+    padding-bottom: calc(var(--tray-height, 0rem) + var(--space-5));
+  }
+}
+/* Only the player stays in reach here. A wider window has room beside the songs
+   for the whole tray. */
+@media (max-height: 30rem) and (max-width: 59.99rem) {
+  .player {
+    position: fixed;
+    z-index: 3;
+    inset: auto 0 0;
+    max-height: 60vh;
+    overflow: auto;
+    padding: var(--space-2) var(--gutter)
+      calc(var(--space-2) + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    box-shadow: var(--shadow-float);
+  }
+  /* With no buttons, nothing is left in it */
+  .tray:has(.player:only-child) {
+    display: contents;
   }
 }
 
@@ -945,7 +1253,7 @@ html:has(.toast) {
   /* Name and choices on the left, with the buttons below them. What was left out
      goes above the songs, where a long list has the whole page to open into. */
   .split--shuffle {
-    --buttons: calc(var(--target) + 2 * var(--space-4));
+    --buttons: calc(var(--tray-height, 9rem) + var(--space-4));
     grid-template: auto 1fr / var(--width-picks) minmax(0, 1fr);
     row-gap: 0;
   }
@@ -1000,6 +1308,8 @@ html:has(.toast) {
 }
 @media (prefers-reduced-motion: reduce) {
   .add--wait::after,
+  .add--turning::after,
+  .play__mark--wait::after,
   .skel {
     animation: none;
   }
@@ -1008,5 +1318,8 @@ html:has(.toast) {
   .strip i,
   .cover {
     forced-color-adjust: none;
+  }
+  .strip .strip__new {
+    background: CanvasText;
   }
 }

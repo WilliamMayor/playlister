@@ -1,7 +1,15 @@
 import type { Song } from '../music/types.ts';
+import type { ShuffleMethod } from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
 import { findCoverLabel, findLiveLabel } from './labels.ts';
-import { describeRepeat, hasTooFew, type LeaveOut, type Mix } from './mix.ts';
+import {
+  describeRepeat,
+  hasTooFew,
+  type LeaveOut,
+  type Mix,
+  tooFewOnWords,
+} from './mix.ts';
+import { SAME_ORDER } from './newSongsWords.ts';
 
 type Choice = keyof LeaveOut;
 
@@ -108,7 +116,7 @@ export function describeChoice(
   if (after.leaveOut[choice]) {
     if (total === 0) {
       words.push(
-        `None of these songs are labelled ${isLive ? 'live' : 'as covers'}.`,
+        `None of ${whoseSongs(after)} songs are labelled ${isLive ? 'live' : 'as covers'}.`,
       );
     } else if (!isTooFew) {
       const noun = isLive ? 'live recording' : 'cover';
@@ -124,12 +132,32 @@ export function describeChoice(
     words.push(
       after.songs === before.songs
         ? 'The order hasn’t changed.'
-        : shuffledAgain(after),
+        : after.hers === before.hers
+          ? SAME_ORDER
+          : shuffledAgain(after),
     );
   }
   return words.join(' ');
 }
 
-export function shuffledAgain({ songs }: Mix): string {
-  return `Shuffled again, ${count(songs.length, 'song')}.`;
+/** New songs aren't counted as left out, so then it is only about hers. */
+export const whoseSongs = ({ newIds }: Mix) =>
+  newIds.size > 0 ? 'your' : 'these';
+
+/** The choices in use, for when they are folded away. */
+export function describeOptions(
+  { live, covers }: LeaveOut,
+  method: ShuffleMethod,
+): string {
+  const left =
+    [live && 'live recordings', covers && 'covers']
+      .filter(Boolean)
+      .join(' and ') || 'nothing';
+  return `${method === 'random' ? 'Completely random' : 'Spread out'}, ${left} left out`;
+}
+
+export function shuffledAgain(mix: Mix): string {
+  const words = `Shuffled again, ${count(mix.on.length, 'song')}.`;
+  const tooFew = tooFewOnWords(mix);
+  return tooFew ? `${words} ${tooFew}` : words;
 }

@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { tooFewWords } from '../mix/leftOut.ts';
 import {
@@ -8,30 +8,55 @@ import {
   hasTooFew,
   type Mix,
   mixHues,
+  tooFewOnWords,
 } from '../mix/mix.ts';
-import type { MissingMusic } from '../mix/mixStore.ts';
+import type { MissingMusic, MixStore } from '../mix/mixStore.ts';
 import { saveFailureWords } from '../mix/saveFailureWords.ts';
+import { isAppleMobile } from '../player/device.ts';
 import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
-import { Cover } from '../ui/Cover.tsx';
+import { AddNewSongs, goToProblem } from '../ui/AddNewSongs.tsx';
 import { FailureNote } from '../ui/FailureNote.tsx';
-import { LeaveOutChoices, LeftOutList } from '../ui/LeaveOut.tsx';
+import { LeftOutList } from '../ui/LeaveOut.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
+import { PlayerTray } from '../ui/Player.tsx';
 import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
-import { ShuffleMethodChoices } from '../ui/ShuffleMethodChoices.tsx';
+import { ShuffleOptions } from '../ui/ShuffleOptions.tsx';
+import { rowId, SongOrder } from '../ui/SongOrder.tsx';
 import { useGlide } from '../ui/useGlide.ts';
+import { useKeepPlace } from '../ui/useKeepPlace.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
-  const { mix: store, announce } = useStores();
-  const { name, missing, isSaving } = useStore(store);
+  const { mix: store, player, announce } = useStores();
+  const { name, missing, isSaving, newSongs } = useStore(store);
   const nameBox = useRef<HTMLInputElement>(null);
   const [needsName, setNeedsName] = useState(false);
   const isNameMissing = needsName && !name.trim();
   const isTooFew = hasTooFew(mix);
+  const tooFewOn = tooFewOnWords(mix);
+  // When she turns a song on or off, its row is drawn first, and whatever
+  // depends on the whole list a moment later.
+  const deferred = useDeferredValue(mix);
+  const drawn = deferred.songs === mix.songs ? deferred : mix;
+  const holdPlace = useKeepPlace(mix, drawn, newSongs.state);
+  useKeepPlaceByItself(store, holdPlace);
+
+  function shuffle() {
+    if (tooFewOn) {
+      announce(tooFewOn);
+      return;
+    }
+    store.shuffle();
+    announce(player.tellStopped('Shuffled again'));
+  }
 
   function save() {
     if (isSaving) return;
+    if (tooFewOn) {
+      announce(tooFewOn);
+      return;
+    }
     // Drawn before the box gets focus, so that the reason is read out with it.
     flushSync(() => setNeedsName(true));
     if (name.trim()) store.save();
@@ -49,10 +74,10 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
           <h1 tabIndex={-1}>
             {isTooFew ? 'Not enough songs for a mix' : 'Here’s your mix'}
           </h1>
-          {isTooFew ? <TooFew mix={mix} /> : <Summary mix={mix} />}
+          {isTooFew ? <TooFew mix={mix} /> : <Summary mix={drawn} />}
           {/* Outside both, or it would be announced again, over their news. */}
           <ReshuffleLeftOut />
-          {!isTooFew && <MostlyOneAlbum mix={mix} />}
+          {!isTooFew && <MostlyOneAlbum mix={drawn} />}
           <SaveProblem />
           {!isTooFew && (
             <div className="stack stack--1">
@@ -87,57 +112,138 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
               </p>
             </div>
           )}
-          {!isTooFew && <ShuffleMethodChoices mix={mix} />}
-          <LeaveOutChoices mix={mix} />
+          {!isTooFew && <AddNewSongs mix={mix} />}
+          <ShuffleOptions mix={mix} isTooFew={isTooFew} />
         </div>
-        <LeftOutList mix={mix} />
+        <LeftOutList mix={drawn} />
         {!isTooFew && (
-          <section className="tray" aria-label="Save">
-            <div className="tray__in">
-              <div className="btns">
-                {!isSaving && (
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() => {
-                      store.shuffle();
-                      announce('Shuffled again');
-                    }}
-                  >
-                    Shuffle again
-                  </button>
-                )}
+          <PlayerTray hasList>
+            {tooFewOn ? (
+              <p className="tray__line" id="too-few-on">
+                {tooFewOn}
+              </p>
+            ) : (
+              <NotYetAdded mix={mix} />
+            )}
+            <section className="btns" aria-label="Save">
+              {!isSaving && (
                 <button
-                  className="btn btn--primary"
+                  className="btn"
                   type="button"
-                  aria-disabled={isSaving}
-                  onClick={save}
+                  aria-disabled={tooFewOn !== undefined}
+                  aria-describedby={tooFewOn && 'too-few-on'}
+                  onClick={shuffle}
                 >
-                  {isSaving ? 'Saving…' : 'Save playlist'}
+                  Shuffle again
                 </button>
-              </div>
-            </div>
-          </section>
+              )}
+              <button
+                className="btn btn--primary"
+                type="button"
+                aria-disabled={isSaving || tooFewOn !== undefined}
+                aria-describedby={tooFewOn && 'too-few-on'}
+                onClick={save}
+              >
+                {isSaving ? 'Saving…' : 'Save playlist'}
+              </button>
+            </section>
+          </PlayerTray>
         )}
-        {!isTooFew && <SongOrder mix={mix} />}
+        {!isTooFew && <SongOrder mix={drawn} onTick={holdPlace} />}
       </div>
     </>
+  );
+}
+
+/** Beside Save, as she may not know that new songs are still to come. */
+function NotYetAdded({ mix }: { mix: Mix }) {
+  const { newSongs } = useStore(useStores().mix);
+  if (newSongs.state === 'looking') {
+    return (
+      <p className="tray__line">
+        {/* After Shuffle again, some can be in already. */}
+        {mix.newIds.size > 0 ? 'More new songs' : 'New songs'} aren’t in the mix
+        yet.
+      </p>
+    );
+  }
+  if (newSongs.state !== 'failed') return null;
+  return (
+    <p className="tray__line">
+      New songs weren’t added.{' '}
+      <button className="textlink" type="button" onClick={goToProblem}>
+        See why
+      </button>
+    </p>
+  );
+}
+
+/**
+ * New songs come and go among hers, and a message about them can appear above.
+ * Neither moves what she is looking at.
+ */
+function useKeepPlaceByItself(
+  store: MixStore,
+  holdPlace: (element: HTMLElement) => void,
+) {
+  useEffect(() => {
+    let { mix: before, newSongs } = store.get();
+    let state = newSongs.state;
+    return store.subscribe(() => {
+      const { mix, newSongs } = store.get();
+      const isMoving =
+        mix?.hers === before?.hers &&
+        (mix?.songs !== before?.songs || newSongs.state !== state);
+      before = mix;
+      state = newSongs.state;
+      // Before anything is drawn, so this is where things are now.
+      const element = isMoving && mix && findPlaceToKeep(mix);
+      if (element) holdPlace(element);
+    });
+  }, [store, holdPlace]);
+}
+
+function findPlaceToKeep(mix: Mix): HTMLElement | undefined {
+  const ids = new Set(mix.songs.map(rowId));
+  const rows = [...document.querySelectorAll<HTMLElement>('main ol .play')];
+  const box = document.querySelector<HTMLElement>('[data-new-songs]');
+  const isInView = (element: HTMLElement) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight;
+  };
+  const isPastStart = (rows[0]?.getBoundingClientRect().top ?? 0) < 0;
+  if (!isPastStart && box && isInView(box)) return box;
+  const inView = rows.filter((row) => ids.has(row.id) && isInView(row));
+  // The first may be all but gone, and a new song could go between them.
+  return (
+    inView.find((row) => row.getBoundingClientRect().top >= 0) ?? inView[0]
   );
 }
 
 /** Not redrawn as she types a name: there can be hundreds of songs. */
 const Summary = memo(function Summary({ mix }: { mix: Mix }) {
   const strip = useRef<HTMLDivElement>(null);
-  useGlide(strip, mix);
+  useGlide(strip, mix.hers, mix.songs);
   const hues = mixHues(mix);
   return (
     <>
       <p>{describeMix(mix)}</p>
       <MixStrip
         ref={strip}
-        hues={mix.songs.map(({ id }) => hues.get(id))}
-        keys={mix.songs.map(({ id }) => id)}
+        hues={mix.on.map(({ id }) => hues.get(id))}
+        areNew={mix.on.map(({ id }) => mix.newIds.has(id))}
+        keys={mix.on.map(({ id }) => id)}
       />
+      {isAppleMobile(navigator) && (
+        <p className="small">
+          <strong>
+            On an iPhone or iPad, music may stop when it’s locked or you switch
+            app.
+          </strong>{' '}
+          To keep listening, or to play this in the car, save the playlist and
+          play it in the Music app.
+        </p>
+      )}
     </>
   );
 });
@@ -171,35 +277,6 @@ function TooFew({ mix }: { mix: Mix }) {
     </Note>
   );
 }
-
-const SongOrder = memo(function SongOrder({ mix }: { mix: Mix }) {
-  const list = useRef<HTMLOListElement>(null);
-  useGlide(list, mix);
-  const hues = mixHues(mix);
-  return (
-    <div>
-      <h2 className="vh">Song order</h2>
-      <ol ref={list}>
-        {mix.songs.map((song, index) => (
-          <li className="row" key={song.id}>
-            <span className="num">{index + 1}</span>
-            <Cover
-              id={song.albumId ?? song.albumTitle ?? song.id}
-              hue={hues.get(song.id)}
-              artworkUrl={song.artworkUrl}
-            />
-            <span className="row__text">
-              <span className="name">{song.title}</span>
-              <span className="sub">
-                {[song.artist, song.albumTitle].filter(Boolean).join(' · ')}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-});
 
 function SaveProblem() {
   const { mix } = useStores();

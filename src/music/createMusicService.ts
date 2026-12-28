@@ -23,8 +23,18 @@ function createMissingMusicService(): MusicService {
     search: fail,
     getArtistAlbums: fail,
     getAlbumSongs: fail,
+    getRelatedSongs: fail,
     getLibraryPlaylists: fail,
     getPlaylistSongs: fail,
     createPlaylist: fail,
+    player: {
+      play: fail,
+      resume: fail,
+      passOver() {},
+      reorder() {},
+      pause() {},
+      stop() {},
+      onChange: () => () => {},
+    },
   };
 }

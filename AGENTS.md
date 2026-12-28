@@ -31,16 +31,17 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/screens/` | One file per screen |
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
-| `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
-| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks, what she leaves out or how she shuffles have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks. `labels.ts` tells from titles whether a song is live or a cover, and `leftOut.ts` words what was left out. A mix can have too few songs to save: check `hasTooFew` |
+| `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours. A pick also remembers if she has turned it off in the mix, so that lasts until she removes it |
+| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. `mix.songs` is what the list shows and `mix.on` is what is saved, so anything said about the mix must be true of `mix.on`. Turning a song on or off keeps the same `songs`. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks, what she leaves out or how she shuffles have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks. `labels.ts` tells from titles whether a song is live or a cover, and `leftOut.ts` words what was left out. `newSongs.ts` chooses and places songs she didn't pick, and `newSongsWords.ts` has the wording. They are in `songs` but not in `hers`, which is what tells one order from another, and never in `from`, which is what her picks are compared with. Finding them can take a while, so the store drops any answer that no longer fits. A mix can have too few songs to save: check `hasTooFew`, and `tooFewOnWords` for when she turned them off |
+| `src/player/` | Playing the mix. `playerStore.ts` follows the mix, so a new order of hers stops the music, and says what went wrong. Turning songs on or off, or new songs coming and going, doesn't: it only changes what comes next, unless the song playing goes. Anything that announces a new order wraps its words in `player.tellStopped()`. `playerWords.ts` has the messages |
 | `src/search/searchStore.ts` | When to search, retry or wait |
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |
 | `src/music/errors.ts` | Every way a service call can fail |
 | `src/music/createMusicService.ts` | The only place that creates a service. Without a token, one that lets nobody in |
-| `src/music/apple/` | Apple Music service |
+| `src/music/apple/` | Apple Music service. `related.ts` finds songs like hers by new artists, for `getRelatedSongs`. What counts as a good match is all in `goodMatches.ts`, with the reasons. `player.ts` plays songs through MusicKit, giving it a few at a time because Apple refuses too many lookups at once |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
-| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
+| `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method, off)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first, and set aside songs that are `off`. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
 | `public/` | Files published as they are, under the same name. `share-picture.png` is what chat apps show beside a link to the site. `scripts/share-picture.ts` draws it: don't edit it by hand |
 | `docs/screenshots/` | Copied from `test-results/journey/`, where `journey.spec.ts` leaves pictures of each screen. Copy them again when a screen's looks change |
@@ -59,7 +60,7 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Failures:** service methods reject with `MusicServiceError`; switch on `error.failure.kind`. Finding nothing is not a failure, and resolves with empty lists. An aborted request rejects with the signal's reason, which screens should ignore.
 - **Signing in:** use `SignInButton`, or call `signIn()` first thing in the click handler. After any wait, the browser may block Apple's window.
 - **Speaking to screen readers:** call `announce(text)` from `useStores()`. `Toast` and problem `Note`s announce themselves.
-- **Songs that can't be played:** `search` and `getAlbumSongs` return them marked `unavailable`. Show them, but don't offer to add them. `addSongs` in `picks.ts` leaves them out, so they never reach a mix. `getPlaylistSongs` lists them separately.
+- **Songs that can't be played:** `search` and `getAlbumSongs` return them marked `unavailable`. Show them, but don't offer to add them. `addSongs` in `picks.ts` leaves them out, so they never reach a mix. `getPlaylistSongs` lists them separately, and `getRelatedSongs` leaves them out.
 - **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
 - **Changing `types.ts`, `service.ts` or `errors.ts`** affects other work in progress. Point it out when you hand your work over, and update the fake.
 - **Imports** include the file extension (`./types.ts`).
@@ -79,16 +80,22 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 
 1. **Build** on a branch. Get `npm run check` passing and commit.
 2. **Review.** Someone other than the builder reviews the branch. Fix what they find and have it checked again, until they approve it. Nothing is merged or pushed during review.
-3. **Ask billy.** Say what changed and how to try it, then stop. The reviewer's approval is not permission to merge.
-4. **Merge and push**, last, and only once billy has said they are happy with this change. See below.
+3. **Merge** to the local `main` once the reviewer approves. Don't wait to ask billy. See below.
+4. **Close** the branch and worktree, then say what changed, how to try it, and that it is merged but not pushed.
+
+**Only billy pushes.** Never push unless billy explicitly tells you to. The reviewer's approval is not permission to push.
 
 If something is unclear and the choice can be undone, take the sensible option, say so when you hand over, and carry on. Otherwise ask billy.
 
-### Merging and pushing
-
-**Pushing `main` updates the live site** at <https://playlister.williammayor.co.uk/>, and the repo is public. Push only `main`, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy.
+### Merging and closing
 
 1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`. If fixing conflicts changed how anything works, go back to review.
 2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, someone else is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
-3. Check with `git log origin/main..main` that billy has approved everything it would send, then `git -C /var/home/wmayor/Projects/playlister push origin main`. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` as in step 1.
-4. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or tell billy what failed.
+3. Check that the merge is in `main`, and that `git status --ignored` in your worktree shows nothing worth keeping. Then, from `/var/home/wmayor/Projects/playlister`, run `git worktree remove <worktree>` and `git branch -d <branch>`. Never force either one: if git refuses, find out why. Close only your own branch and worktree.
+
+### Pushing, only when billy tells you to
+
+**Pushing `main` updates the live site** at <https://playlister.williammayor.co.uk/>, and the repo is public. Push only `main`, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy.
+
+1. Check with `git log origin/main..main` that billy has agreed to everything it would send, as `main` can hold merged work billy hasn't seen, then `git -C /var/home/wmayor/Projects/playlister push origin main`. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` into a branch and that into `main`, as in "Merging and closing".
+2. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or tell billy what failed.

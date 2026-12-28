@@ -10,6 +10,8 @@ export interface Pick {
   song: Song;
   /** Set when it was added as part of a playlist. */
   playlist?: PickedPlaylist;
+  /** Turned off in the mix. It is still one of her picks. */
+  isOff?: boolean;
 }
 
 /** An album whose songs have been fetched, so its true size is known. */
@@ -52,6 +54,20 @@ export function removeSongs(picks: Picks, songIds: Iterable<string>): Picks {
   return {
     ...picks,
     items: picks.items.filter(({ song }) => !removed.has(song.id)),
+  };
+}
+
+export function setOff(
+  picks: Picks,
+  songIds: Iterable<string>,
+  isOff: boolean,
+): Picks {
+  const changed = new Set(songIds);
+  return {
+    ...picks,
+    items: picks.items.map((pick) =>
+      changed.has(pick.song.id) ? { ...pick, isOff } : pick,
+    ),
   };
 }
 

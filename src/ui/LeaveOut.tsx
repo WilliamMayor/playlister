@@ -6,6 +6,7 @@ import {
   describeChoice,
   leftOutGroups,
   leftOutHeading,
+  whoseSongs,
 } from '../mix/leftOut.ts';
 import type { LeaveOut, Mix } from '../mix/mix.ts';
 import { useStore, useStores } from '../stores.ts';
@@ -16,19 +17,19 @@ const choices = [
     key: 'live',
     label: 'Live recordings',
     hint: 'Only finds songs labelled live, in the song or album title.',
-    nothing: 'None of these songs are labelled live.',
+    nothing: 'songs are labelled live.',
   },
   {
     key: 'covers',
     label: 'Covers',
     hint: 'Only finds songs labelled as a cover, karaoke or tribute. Most covers aren’t labelled, so they stay in.',
-    nothing: 'None of these songs have one of those labels.',
+    nothing: 'songs have one of those labels.',
   },
 ] as const;
 
 /** Must stay on the page as the mix changes, so that focus isn't lost. */
 export function LeaveOutChoices({ mix }: { mix: Mix }) {
-  const { mix: store, announce } = useStores();
+  const { mix: store, player, announce } = useStores();
   const { leaveOut, isSaving } = useStore(store);
   const id = useId();
   const pressed = useKeepInView(mix);
@@ -41,7 +42,7 @@ export function LeaveOutChoices({ mix }: { mix: Mix }) {
     flushSync(() => store.setLeaveOut(choice, box.checked));
     const { mix: latest } = store.get();
     const words = latest && describeChoice(choice, mix, latest);
-    if (words) announce(words);
+    if (words) announce(player.tellStopped(words));
   }
 
   return (
@@ -69,7 +70,7 @@ export function LeaveOutChoices({ mix }: { mix: Mix }) {
                   <strong>
                     {total > 0
                       ? `${total.toLocaleString('en-GB')} left out.`
-                      : nothing}
+                      : `None of ${whoseSongs(mix)} ${nothing}`}
                   </strong>
                 </>
               )}

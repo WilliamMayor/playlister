@@ -5,15 +5,19 @@ import { createRandom } from '../shuffle/random.ts';
 import {
   countLeftOut,
   describeChoice,
+  describeOptions,
   leftOutGroups,
   leftOutHeading,
+  shuffledAgain,
   tooFewWords,
 } from './leftOut.ts';
 import {
   hasTooFew,
   type LeaveOut,
   type Mix,
+  mixIn,
   shuffleMix,
+  turnOff,
   updateMix,
 } from './mix.ts';
 
@@ -300,4 +304,53 @@ describe('what is spoken', () => {
       words,
     );
   });
+
+  test('counts only songs that are on', () => {
+    const mix = mixOf(plain, neither);
+    const [first, second] = mix.songs.map(({ id }) => id) as [string, string];
+    expect(shuffledAgain(turnOff(mix, new Set([first])))).toBe(
+      'Shuffled again, 2 songs.',
+    );
+    expect(shuffledAgain(turnOff(mix, new Set([first, second])))).toBe(
+      `Shuffled again, 1 song. Only “${mix.songs[2]?.title}” is on. A mix needs at least two songs.`,
+    );
+  });
+});
+
+describe('with new songs in the mix', () => {
+  const add = (own: Mix, title: string) =>
+    mixIn(own, [{ song: song(title, 'Undertow'), after: 2 }], new Set());
+
+  test('speaks of her songs, as new ones aren’t counted', () => {
+    const own = mixOf(plain, neither);
+    const next = change(plain, live, own);
+    // The new one was live, so another took its place.
+    expect(
+      describeChoice(
+        'live',
+        add(own, 'Tidewrack (Live)'),
+        add(next, 'Tidewrack'),
+      ),
+    ).toBe(
+      'None of your songs are labelled live. Your own songs are in the same order.',
+    );
+  });
+
+  test('says that hers were shuffled, if they were', () => {
+    const songs = [...plain, song('Dreams (Live)', 'Boxed Set')];
+    const own = mixOf(songs, neither);
+    const next = change(songs, live, own);
+    expect(
+      describeChoice('live', add(own, 'Tidewrack'), add(next, 'Tidewrack')),
+    ).toBe('1 live recording left out. Shuffled again, 4 songs.');
+  });
+});
+
+test.each([
+  ['Spread out, nothing left out', neither, 'spread'],
+  ['Completely random, live recordings left out', live, 'random'],
+  ['Spread out, covers left out', covers, 'spread'],
+  ['Spread out, live recordings and covers left out', both, 'spread'],
+] as const)('the choices in use: %s', (words, leaveOut, method) => {
+  expect(describeOptions(leaveOut, method)).toBe(words);
 });

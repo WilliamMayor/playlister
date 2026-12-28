@@ -48,9 +48,12 @@ export interface AlbumGroup {
 }
 
 export interface ShuffledSongs extends DistinctSongs {
+  /** Those turned off, which aren't in `songs`. In the order given. */
+  off: Song[];
   /**
-   * The songs that count as one album, in the order given. Use these instead of
-   * grouping the result again: groups depend on the order songs come in.
+   * The songs that count as one album, in the order given, with any that are
+   * off. Use these instead of grouping the result again: groups depend on the
+   * order songs come in.
    */
   albums: AlbumGroup[];
 }
@@ -58,33 +61,49 @@ export interface ShuffledSongs extends DistinctSongs {
 /**
  * Removes repeats and shuffles the rest, by default so the order feels random to
  * a person. Pass Math.random, or createRandom(seed) for an order that can be
- * repeated.
+ * repeated. A song is off if `off` has its ID, or that of any copy of it.
  */
 export function shuffleSongs(
   songs: readonly Song[],
   random: RandomSource,
   method: ShuffleMethod = defaultMethod,
+  off: ReadonlySet<string> = new Set(),
 ): ShuffledSongs {
-  const distinct = removeDuplicates(songs);
-  const groups = groupByAlbum(distinct.songs);
-  if (method === 'random') {
-    return {
-      songs: shuffled(distinct.songs, random),
-      duplicates: distinct.duplicates,
-      albums: groups,
-    };
-  }
+  const { songs: distinct, duplicates } = removeDuplicates(songs);
+  const albums = groupByAlbum(distinct);
+  const left = new Set([
+    ...distinct.filter(({ id }) => off.has(id)),
+    ...duplicates
+      .filter(({ song }) => off.has(song.id))
+      .map(({ duplicateOf }) => duplicateOf),
+  ]);
+  const isOn = (song: Song) => !left.has(song);
+  return {
+    songs:
+      method === 'random'
+        ? shuffled(distinct.filter(isOn), random)
+        : spreadOut(
+            albums
+              .map((album) => ({ songs: album.songs.filter(isOn) }))
+              .filter((album) => album.songs.length > 0),
+            random,
+          ),
+    off: distinct.filter((song) => left.has(song)),
+    duplicates,
+    albums,
+  };
+}
+
+function spreadOut(groups: readonly AlbumGroup[], random: RandomSource) {
   // Shuffled so that ties don't depend on the order songs were added in.
   const albums = shuffled(groups, random);
   const artists: Artists = new Map(
-    distinct.songs.map((song) => [song, simplify(song.artist)]),
+    groups.flatMap(({ songs }) =>
+      songs.map((song) => [song, simplify(song.artist)]),
+    ),
   );
   const queues = albums.map(({ songs }) => orderTracks(songs, artists, random));
-  return {
-    songs: mergeAlbums(queues, artists, random),
-    duplicates: distinct.duplicates,
-    albums: groups,
-  };
+  return mergeAlbums(queues, artists, random);
 }
 
 /**
@@ -137,6 +156,43 @@ export function groupByAlbum(songs: readonly Song[]): AlbumGroup[] {
     }
   }
   return groups;
+}
+
+/**
+ * Adds songs to groups made already, which keep their places and come first. A
+ * song with no album ID, or whose album has none, goes by title.
+ */
+export function joinAlbums(
+  groups: readonly (readonly Song[])[],
+  songs: readonly Song[],
+): (readonly Song[])[] {
+  const joined = groups.map((group) => [...group]);
+  const byId = new Map<string, Song[]>();
+  const byTitle = new Map<string, Song[]>();
+  const byTitleWithoutId = new Map<string, Song[]>();
+  const note = (map: Map<string, Song[]>, key: string, group: Song[]) => {
+    if (key && !map.has(key)) map.set(key, group);
+  };
+  const noteAll = ({ albumId, albumTitle }: Song, group: Song[]) => {
+    const title = simplify(albumTitle ?? '');
+    note(byTitle, title, group);
+    if (albumId) note(byId, albumId, group);
+    else note(byTitleWithoutId, title, group);
+  };
+  for (const group of joined) for (const song of group) noteAll(song, group);
+  for (const song of songs) {
+    const title = simplify(song.albumTitle ?? '');
+    let group = song.albumId
+      ? (byId.get(song.albumId) ?? byTitleWithoutId.get(title))
+      : byTitle.get(title);
+    if (group) group.push(song);
+    else {
+      group = [song];
+      joined.push(group);
+    }
+    noteAll(song, group);
+  }
+  return joined;
 }
 
 /** Each song's artist, written so that the same name always matches. */

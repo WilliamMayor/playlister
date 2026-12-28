@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { checkAccessibility, sizes } from './accessibility.ts';
 import { mockApple, startSignedIn } from './mockApple.ts';
+import { openOptions } from './shuffleOptions.ts';
 
 test.beforeEach(async ({ page }) => {
   await mockApple(page);
@@ -139,6 +140,7 @@ test('what the version with a demo stored for her is still there', async ({
   await expect(
     page.getByRole('textbox', { name: 'Playlist name' }),
   ).toHaveValue('For the car 2');
+  await openOptions(page);
   await expect(
     page.getByRole('checkbox', { name: 'Covers', exact: true }),
   ).toBeChecked();

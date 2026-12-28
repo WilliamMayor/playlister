@@ -433,6 +433,7 @@ describe('shuffleSongs', () => {
     const [song] = makeSingles(1);
     expect(shuffleSongs([], createRandom(1))).toEqual({
       songs: [],
+      off: [],
       duplicates: [],
       albums: [],
     });

@@ -40,6 +40,7 @@ it("loads Apple's script and configures it with the token", async () => {
     expect.objectContaining({
       developerToken: 'dev-token',
       app: expect.objectContaining({ name: 'Playlister' }),
+      suppressErrorDialog: true,
     }),
   );
 });
