@@ -181,9 +181,14 @@ test('a sign-in that fails once another has worked leaves her place alone', asyn
   await page.setViewportSize({ width: 320, height: 400 });
   await page.goto('./');
   // Apple is slow to refuse the first press, and accepts the second.
-  apple.override = (url) =>
-    url.pathname.startsWith('/v1/me/') ? held.then(() => 401) : undefined;
-  const asked = page.waitForRequest('https://api.music.apple.com/v1/me/**');
+  // Seeing the request isn't enough: the mock may not have read this yet.
+  const asked = new Promise<void>((resolve) => {
+    apple.override = (url) => {
+      if (!url.pathname.startsWith('/v1/me/')) return undefined;
+      resolve();
+      return held.then(() => 401);
+    };
+  });
   await signInButton(page).click();
   await asked;
   apple.override = undefined;
