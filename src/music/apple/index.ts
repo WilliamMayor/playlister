@@ -8,6 +8,7 @@ import {
   toPlaylist,
   toSong,
 } from './convert.ts';
+import { createApplePlayer } from './player.ts';
 import { findRelatedSongs } from './related.ts';
 import { savePlaylist } from './save.ts';
 import {
@@ -137,6 +138,8 @@ export function createAppleMusicService(developerToken: string): MusicService {
     },
 
     createPlaylist: (playlist) => savePlaylist(session, playlist),
+
+    player: createApplePlayer(session),
   };
 }
 

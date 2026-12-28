@@ -27,5 +27,12 @@ function createMissingMusicService(): MusicService {
     getLibraryPlaylists: fail,
     getPlaylistSongs: fail,
     createPlaylist: fail,
+    player: {
+      play: fail,
+      resume: fail,
+      pause() {},
+      stop() {},
+      onChange: () => () => {},
+    },
   };
 }

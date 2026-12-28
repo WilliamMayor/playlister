@@ -1,0 +1,340 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { MusicFailure } from '../errors.ts';
+import { makeSong } from '../fake.ts';
+import type { MusicService, PlayerEvent } from '../service.ts';
+import {
+  connectionLost,
+  createFakeMusicKit,
+  type FakeMusicKit,
+  makeToken,
+} from './fakeMusicKit.ts';
+import {
+  type FakePlayback,
+  musicKitError,
+  playback as states,
+} from './fakePlayback.ts';
+import { createAppleMusicService } from './index.ts';
+import { loadMusicKit } from './musicKit.ts';
+
+vi.mock('./musicKit.ts');
+
+let kit: FakeMusicKit;
+let apple: FakePlayback;
+let service: MusicService;
+let events: PlayerEvent[];
+
+const songs = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) =>
+    makeSong({ id: `${from + index}` }),
+  );
+const ids = (from: number, to: number) => songs(from, to).map(({ id }) => id);
+const failure = (kind: MusicFailure['kind']) => ({ failure: { kind } });
+/** Long enough for the player to be sure of what MusicKit is doing. */
+const settle = () => vi.advanceTimersByTimeAsync(200);
+
+async function setUp(options?: { signedIn: boolean }) {
+  kit = createFakeMusicKit(options);
+  apple = kit.playback;
+  vi.mocked(loadMusicKit).mockImplementation(async () => kit.instance);
+  service = createAppleMusicService(
+    makeToken({ exp: Date.now() / 1000 + 86_400 }),
+  );
+  await vi.waitFor(() => expect(service.getSignInState()).not.toBe('checking'));
+  events = [];
+  service.player.onChange((event) => events.push(event));
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  await setUp();
+});
+afterEach(() => vi.useRealTimers());
+
+it('plays the first song, then the others in the order given', async () => {
+  const mix = [makeSong({ id: 'c' }), makeSong({ id: 'a' })];
+  await service.player.play([...mix, makeSong({ id: 'b' })]);
+  await apple.finishSong();
+  await apple.finishSong();
+  await settle();
+  expect(apple.heard).toEqual(['c', 'a', 'b']);
+  expect(events.at(-1)).toEqual({ state: 'playing', songId: 'b' });
+});
+
+it("turns off MusicKit's own shuffling, repeating and suggestions", async () => {
+  await service.player.play(songs(1, 3));
+  expect(kit.instance).toMatchObject({
+    shuffleMode: 0,
+    repeatMode: 0,
+    autoplayEnabled: false,
+  });
+});
+
+it('looks up a long mix one request at a time, because Apple refuses many at once', async () => {
+  await service.player.play(songs(1, 209));
+  expect(apple.lookups).toEqual([ids(1, 16)]);
+  for (let song = 1; song < 209; song++) {
+    await apple.finishSong();
+    await settle();
+  }
+  expect(apple.heard).toEqual(ids(1, 209));
+  expect(apple.lookups.every(({ length }) => length <= 16)).toBe(true);
+  expect(apple.lookups.flat()).toEqual(ids(1, 209));
+
+  await apple.finishSong();
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'ended' });
+});
+
+it('uses the songs it has looked up already', async () => {
+  await service.player.play(songs(1, 40));
+  await service.player.play(songs(5, 40));
+  expect(apple.heard).toEqual(['1', '5']);
+  expect(apple.lookups).toHaveLength(1);
+});
+
+it('looks songs up again if they are now in another order', async () => {
+  await service.player.play(songs(1, 5));
+  const [, two, three, ...rest] = songs(1, 5);
+  if (!two || !three) throw new Error('Too few songs.');
+  await service.player.play([three, two, ...rest]);
+  await apple.finishSong();
+  expect(apple.heard).toEqual(['1', '3', '2']);
+});
+
+it('carries on if it could not look up more songs in time', async () => {
+  await service.player.play(songs(1, 20));
+  for (let song = 1; song < 16; song++) {
+    apple.lookupError = musicKitError('REQUEST_ERROR');
+    await apple.finishSong();
+    await settle();
+  }
+  apple.lookupError = undefined;
+  await apple.finishSong();
+  await settle();
+  expect(apple.heard).toEqual(ids(1, 17));
+});
+
+it('says that a song it was asked for cannot be played', async () => {
+  apple.notFound = ['1'];
+  apple.leftOut = ['3'];
+  apple.failures = {
+    5: musicKitError('CONTENT_UNAVAILABLE'),
+    7: musicKitError('CONTENT_RESTRICTED'),
+  };
+  for (const song of [1, 3, 5, 7]) {
+    await expect(service.player.play(songs(song, 9))).rejects.toMatchObject(
+      failure('unplayable'),
+    );
+  }
+  await expect(service.player.play(songs(3, 3))).rejects.toMatchObject(
+    failure('unplayable'),
+  );
+  expect(apple.heard).toEqual([]);
+});
+
+it('passes over later songs that cannot be played', async () => {
+  apple.notFound = ['2', '21'];
+  apple.leftOut = ['4', '20'];
+  apple.failures = {
+    6: musicKitError('CONTENT_UNAVAILABLE'),
+    7: musicKitError('CONTENT_RESTRICTED'),
+  };
+  await service.player.play(songs(1, 24));
+  for (let song = 0; song < 17; song++) {
+    await apple.finishSong();
+    await settle();
+  }
+  const refused = ['2', '4', '6', '7', '20', '21'];
+  expect(apple.heard).toEqual(ids(1, 24).filter((id) => !refused.includes(id)));
+  expect(events.some(({ state }) => state === 'failed')).toBe(false);
+  await apple.finishSong();
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'ended' });
+});
+
+it.each<[string, Error, MusicFailure['kind']]>([
+  ['no connection', connectionLost(), 'offline'],
+  ['no reply to a lookup', musicKitError('NETWORK_ERROR'), 'offline'],
+  ['another device', musicKitError('DEVICE_LIMIT'), 'other-device'],
+  ['an expired sign-in', musicKitError('TOKEN_EXPIRED'), 'signed-out'],
+  ['a refused sign-in', musicKitError('AUTHORIZATION_ERROR'), 'signed-out'],
+  ['no subscription', musicKitError('SUBSCRIPTION_ERROR'), 'no-subscription'],
+  [
+    'no protection',
+    musicKitError('CONTENT_UNSUPPORTED'),
+    'unsupported-browser',
+  ],
+  [
+    'sound that is blocked',
+    musicKitError('USER_INTERACTION_REQUIRED'),
+    'playback-blocked',
+  ],
+  [
+    'sound that the browser itself blocks',
+    new DOMException('no', 'NotAllowedError'),
+    'playback-blocked',
+  ],
+  ['anything else', musicKitError('MEDIA_PLAYBACK'), 'unknown'],
+])('explains %s, when starting and between songs', async (_, error, kind) => {
+  apple.failures = { 1: error, 3: error };
+  await expect(service.player.play(songs(1, 4))).rejects.toMatchObject(
+    failure(kind),
+  );
+  await setUp();
+  apple.failures = { 3: error };
+  await service.player.play(songs(2, 4));
+  await apple.finishSong();
+  await settle();
+  expect(events.at(-1)).toEqual({
+    state: 'failed',
+    songId: '3',
+    failure: { kind },
+  });
+  expect(apple.heard).toEqual(['2']);
+});
+
+it('says that Apple asks for a pause when a lookup has no readable reply', async () => {
+  // What a 429 looked like with a real account.
+  apple.lookupError = musicKitError('REQUEST_ERROR');
+  await expect(service.player.play(songs(1, 4))).rejects.toMatchObject(
+    failure('rate-limited'),
+  );
+  await service.player.play(songs(1, 4));
+  expect(apple.heard).toEqual(['1']);
+});
+
+it('lets her sign in again after Apple turns down her sign-in', async () => {
+  apple.failures = { 1: musicKitError('TOKEN_EXPIRED') };
+  await service.player.play(songs(1, 4)).catch(() => {});
+  // MusicKit's authorize() does nothing while it keeps the old one.
+  expect(service.getSignInState()).toBe('signed-out');
+});
+
+it('needs her to be signed in', async () => {
+  await setUp({ signedIn: false });
+  await expect(service.player.play(songs(1, 4))).rejects.toMatchObject(
+    failure('signed-out'),
+  );
+  expect(apple.lookups).toEqual([]);
+});
+
+it('never plays previews to someone with no subscription', async () => {
+  apple.isSubscribed = false;
+  await expect(service.player.play(songs(1, 4))).rejects.toMatchObject(
+    failure('no-subscription'),
+  );
+  expect(apple.heard).toEqual([]);
+});
+
+it('never lets a preview be heard in a browser that can only play those', async () => {
+  apple.canPlayFull = false;
+  await expect(service.player.play(songs(1, 4))).rejects.toMatchObject(
+    failure('unsupported-browser'),
+  );
+  expect(apple.heard).toEqual(['1 (silent)']);
+  await settle();
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+});
+
+it('stops rather than following a song with a preview', async () => {
+  await service.player.play(songs(1, 4));
+  apple.isSubscribed = false;
+  await apple.finishSong();
+  await settle();
+  expect(apple.heard).toEqual(['1', '2 (silent)']);
+  expect(events.at(-1)).toEqual({
+    state: 'failed',
+    songId: '2',
+    failure: { kind: 'no-subscription' },
+  });
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+  apple.isSubscribed = true;
+  await service.player.play(songs(2, 4));
+  expect(apple.heard.at(-1)).toBe('2');
+});
+
+it('pauses, and carries on', async () => {
+  await service.player.play(songs(1, 4));
+  service.player.pause();
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'paused', songId: '1' });
+  await service.player.resume();
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'playing', songId: '1' });
+  expect(apple.heard).toEqual(['1']);
+});
+
+it('says when a song has to wait, but not for the moments between', async () => {
+  await service.player.play(songs(1, 4));
+  await settle();
+  events = [];
+  await apple.finishSong();
+  await settle();
+  expect(events.map(({ state }) => state)).toEqual(['playing']);
+  apple.become(states.waiting);
+  await settle();
+  expect(events.at(-1)).toEqual({ state: 'loading', songId: '2' });
+});
+
+it('plays only the latest of several songs pressed quickly', async () => {
+  let release = () => {};
+  apple.hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = service.player.play(songs(1, 4));
+  await settle();
+  const second = service.player.play(songs(30, 34));
+  await settle();
+  release();
+  await Promise.all([first, second]);
+  await settle();
+  expect(kit.instance.nowPlayingItem?.id).toBe('30');
+  expect(events.at(-1)).toEqual({ state: 'playing', songId: '30' });
+});
+
+it('stays silent if stopped while a song loads', async () => {
+  let release = () => {};
+  apple.hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const starting = service.player.play(songs(1, 4));
+  await settle();
+  service.player.stop();
+  release();
+  await starting;
+  await settle();
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+  expect(events).toEqual([]);
+});
+
+it('stops, and says no more', async () => {
+  await service.player.play(songs(1, 4));
+  await settle();
+  events = [];
+  service.player.stop();
+  await settle();
+  expect(kit.instance.nowPlayingItem).toBeUndefined();
+  expect(events).toEqual([]);
+});
+
+it('says why a song broke off', async () => {
+  await service.player.play(songs(1, 4));
+  await settle();
+  apple.breakOff(connectionLost());
+  await settle();
+  expect(events.at(-1)).toEqual({
+    state: 'failed',
+    songId: '1',
+    failure: { kind: 'offline' },
+  });
+});
+
+it('does not mind the next song failing to load early', async () => {
+  await service.player.play(songs(1, 4));
+  await settle();
+  events = [];
+  apple.failToPreload('2');
+  await settle();
+  expect(events).toEqual([]);
+  expect(kit.instance.nowPlayingItem?.id).toBe('1');
+});

@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import type { MusicKitInstance } from './musicKit.ts';
+import { createFakePlayback, type FakePlayback } from './fakePlayback.ts';
+import type { MusicKitEvents, MusicKitInstance } from './musicKit.ts';
 
 export interface FakeRequest {
   method: string;
@@ -32,6 +33,7 @@ export const connectionLost = () => new TypeError('Failed to fetch');
 export interface FakeMusicKit {
   readonly instance: MusicKitInstance;
   readonly requests: FakeRequest[];
+  readonly playback: FakePlayback;
   /** Answers a request, or throws. Replace it in each test. */
   respond: (request: FakeRequest) => unknown;
   /** What the person does in Apple's sign-in window. */
@@ -45,22 +47,40 @@ export interface FakeMusicKit {
  * does, including the parts its documentation leaves out.
  */
 export function createFakeMusicKit({ signedIn = true } = {}): FakeMusicKit {
-  const listeners = new Set<(event: { authorizationStatus: number }) => void>();
+  const listeners: {
+    [Name in keyof MusicKitEvents]?: ((event: MusicKitEvents[Name]) => void)[];
+  } = {};
   const requests: FakeRequest[] = [];
   let status = signedIn ? 3 : 0;
 
+  function tell<Name extends keyof MusicKitEvents>(
+    name: Name,
+    event: MusicKitEvents[Name],
+  ) {
+    for (const listener of listeners[name] ?? []) listener(event);
+  }
+
   function setStatus(next: number) {
     status = next;
-    for (const listener of listeners) listener({ authorizationStatus: next });
+    tell('authorizationStatusDidChange', { authorizationStatus: next });
   }
+
+  const player = createFakePlayback(tell);
+  // Copied as they are, because some are getters.
+  const withPlayer = <T extends object>(rest: T) =>
+    Object.defineProperties(
+      rest,
+      Object.getOwnPropertyDescriptors(player.instance),
+    ) as T & typeof player.instance;
 
   const fake: FakeMusicKit = {
     requests,
+    playback: player.fake,
     respond: (request) => {
       throw new Error(`Unexpected request: ${request.method} ${request.path}`);
     },
     signInWindow: 'accept',
-    instance: {
+    instance: withPlayer({
       get isAuthorized() {
         return status > 1;
       },
@@ -83,11 +103,20 @@ export function createFakeMusicKit({ signedIn = true } = {}): FakeMusicKit {
         return 'user-token';
       }),
       unauthorize: vi.fn(async () => setStatus(0)),
-      addEventListener(_name, listener) {
-        listeners.add(listener);
+      addEventListener<Name extends keyof MusicKitEvents>(
+        name: Name,
+        listener: (event: MusicKitEvents[Name]) => void,
+      ) {
+        const others: ((event: MusicKitEvents[Name]) => void)[] =
+          listeners[name] ?? [];
+        Object.assign(listeners, { [name]: [...others, listener] });
       },
       api: {
-        async music(path, params = {}, options = {}) {
+        async music(
+          path: string,
+          params: Record<string, string | number> = {},
+          options: { fetchOptions?: RequestInit } = {},
+        ) {
           const { method = 'GET', body, signal } = options.fetchOptions ?? {};
           signal?.throwIfAborted();
           const request = {
@@ -102,7 +131,7 @@ export function createFakeMusicKit({ signedIn = true } = {}): FakeMusicKit {
           return { data };
         },
       },
-    },
+    }),
   };
   return fake;
 }

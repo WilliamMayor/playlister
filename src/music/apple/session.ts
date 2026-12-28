@@ -34,6 +34,8 @@ function responseOf(error: unknown): Partial<Response> | undefined {
   return (error as { data?: Partial<Response> } | undefined)?.data;
 }
 
+export type Session = ReturnType<typeof createSession>;
+
 const isPersonal = (path: string) => path.startsWith('/v1/me/');
 
 /**
@@ -139,6 +141,14 @@ export function createSession(developerToken: string) {
     return (await findGeneralFailure(kit)) ?? { kind: 'no-subscription' };
   }
 
+  /**
+   * Call when Apple has turned down her sign-in. MusicKit keeps it, and
+   * authorize() does nothing while it has one, so she could never sign in again.
+   */
+  async function forgetSignIn() {
+    if (music?.isAuthorized) await music.unauthorize();
+  }
+
   async function explainRequest(
     error: unknown,
     path: string,
@@ -148,9 +158,7 @@ export function createSession(developerToken: string) {
     const status = statusOf(error);
     if (status === 401 && isPersonal(path)) return explainRefusal(kit);
     if (status === 403 && wasSignedIn) {
-      // MusicKit keeps the rejected sign-in, and authorize() does nothing while
-      // it has one. Without this she could never sign in again.
-      if (kit.isAuthorized) await kit.unauthorize();
+      await forgetSignIn();
       return { kind: 'signed-out' };
     }
     return explain(error);
@@ -258,6 +266,10 @@ export function createSession(developerToken: string) {
 
   return {
     request,
+    connect,
+    explain,
+    findGeneralFailure,
+    forgetSignIn,
     signIn,
     async signOut() {
       await (music ?? (await connect())).unauthorize();

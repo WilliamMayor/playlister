@@ -1,4 +1,5 @@
 import type { RandomSource } from '../shuffle/random.ts';
+import type { MusicFailure } from './errors.ts';
 import type {
   Album,
   NewPlaylist,
@@ -19,6 +20,35 @@ export interface RequestOptions {
 export interface ListOptions extends RequestOptions {
   /** Called as pages arrive. `total` is missing when the service can't tell. */
   onProgress?: (loaded: number, total?: number) => void;
+}
+
+/** What the player is doing, when that changes by itself. */
+export type PlayerEvent =
+  | { state: 'loading' | 'playing' | 'paused'; songId: string }
+  /** It stopped at this song. Never `unplayable`: those are passed over. */
+  | { state: 'failed'; songId: string; failure: MusicFailure }
+  /** Nothing is left to play. */
+  | { state: 'ended' };
+
+/** Plays full songs, never previews. Nothing plays until `play` is called. */
+export interface MusicPlayer {
+  /**
+   * Plays the first song, then the others in this order. Resolves once the
+   * first can be heard, and rejects if it can't be played. After that, songs
+   * that can't be played are passed over, and only the events tell.
+   *
+   * Takes the place of whatever was playing. If `play` or `stop` is called
+   * meanwhile, resolves without playing. Call it from a press, or the browser
+   * may block the sound.
+   */
+  play(songs: readonly Song[]): Promise<void>;
+  pause(): void;
+  /** Carries on from the same point after `pause`. */
+  resume(): Promise<void>;
+  /** Forgets the songs too, so only `play` can follow. */
+  stop(): void;
+  /** Returns a function that stops it. */
+  onChange(listener: (event: PlayerEvent) => void): () => void;
 }
 
 /**
@@ -73,4 +103,6 @@ export interface MusicService {
    * be aborted, because the playlist might be created anyway.
    */
   createPlaylist(playlist: NewPlaylist): Promise<SavedPlaylist>;
+
+  readonly player: MusicPlayer;
 }
