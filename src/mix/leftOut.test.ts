@@ -7,6 +7,7 @@ import {
   describeChoice,
   leftOutGroups,
   leftOutHeading,
+  shuffledAgain,
   tooFewWords,
 } from './leftOut.ts';
 import {
@@ -14,6 +15,7 @@ import {
   type LeaveOut,
   type Mix,
   shuffleMix,
+  turnOff,
   updateMix,
 } from './mix.ts';
 
@@ -298,6 +300,17 @@ describe('what is spoken', () => {
     const before = mixOf(songs, from);
     expect(describeChoice(choice, before, change(songs, to, before))).toBe(
       words,
+    );
+  });
+
+  test('counts only songs that are on', () => {
+    const mix = mixOf(plain, neither);
+    const [first, second] = mix.songs.map(({ id }) => id) as [string, string];
+    expect(shuffledAgain(turnOff(mix, new Set([first])))).toBe(
+      'Shuffled again, 2 songs.',
+    );
+    expect(shuffledAgain(turnOff(mix, new Set([first, second])))).toBe(
+      `Shuffled again, 1 song. Only “${mix.songs[2]?.title}” is on. A mix needs at least two songs.`,
     );
   });
 });

@@ -9,10 +9,15 @@ import { createStore, type ReadableStore } from '../store.ts';
 import { failureFrom } from '../ui/failureWords.ts';
 import { shuffledAgain } from './leftOut.ts';
 import {
+  copyIds,
   hasTooFew,
   type LeaveOut,
   type Mix,
+  matchPicks,
+  savedAlbums,
   shuffleMix,
+  tooFewOnWords,
+  turnOff,
   updateMix,
 } from './mix.ts';
 import { suggestName, unusedName } from './names.ts';
@@ -45,7 +50,7 @@ export type SaveFailure =
 
 export interface LastSave {
   name: string;
-  /** In the order saved. */
+  /** In the order saved. The same list as the mix's `on`, until a reload. */
   songs: readonly Song[];
   albums: Mix['albums'];
 }
@@ -60,7 +65,7 @@ export interface MissingMusic {
 }
 
 export interface MixState {
-  /** May have too few songs to save: see `hasTooFew`. */
+  /** May have too few songs to save: see `hasTooFew` and `tooFewOnWords`. */
   mix: Mix | undefined;
   /** Kept until she changes it, even after starting over or signing out. */
   leaveOut: LeaveOut;
@@ -96,6 +101,11 @@ export interface MixStore extends ReadableStore<MixState> {
    * while saving, or if it is the method in use.
    */
   setMethod(method: ShuffleMethod): void;
+  /**
+   * Turns a song in the mix on or off, along with any copies of it. The order
+   * stays. Does nothing while saving.
+   */
+  setOn(song: Song, isOn: boolean): void;
   /**
    * Makes a mix of other picks, with a name of its own. Returns a function that
    * goes back to the mix and name before it. Does nothing while saving.
@@ -141,7 +151,7 @@ interface MixOptions {
 
 export function createMixStore(
   service: Pick<MusicService, 'createPlaylist'>,
-  picks: Pick<PicksStore, 'get' | 'subscribe' | 'clear'>,
+  picks: Pick<PicksStore, 'get' | 'subscribe' | 'clear' | 'setOff'>,
   {
     storage,
     announce,
@@ -228,7 +238,16 @@ export function createMixStore(
     return (state === 'all' && picked.albums.get(id)?.songIds) || [];
   }
 
-  /** Works out what the mix lacks. Her picks can change on any screen. */
+  /** Brings the mix up to date. Her picks can change on any screen. */
+  function followPicks() {
+    const { mix, isSaving } = store.get();
+    if (!mix || isSaving) return;
+    const next = matchPicks(mix, picks.get().picks.items);
+    if (next !== mix) show({ mix: next });
+    checkMissing();
+  }
+
+  /** Works out what the mix lacks. */
   function checkMissing() {
     const { mix, missing, isSaving } = store.get();
     if (!mix || isSaving) return;
@@ -279,12 +298,19 @@ export function createMixStore(
   }
 
   const pickedSongs = () => picks.get().picks.items.map(({ song }) => song);
+  const idsOff = () =>
+    new Set(
+      picks
+        .get()
+        .picks.items.filter(({ isOff }) => isOff)
+        .map(({ song }) => song.id),
+    );
 
   function shuffle() {
     const { mix, leaveOut, method, isSaving } = store.get();
     const songs = pickedSongs();
     if (isSaving || songs.length === 0) return;
-    replaceMix(shuffleMix(songs, random, leaveOut, method, mix));
+    replaceMix(shuffleMix(songs, random, leaveOut, method, mix, idsOff()));
   }
 
   function replaceMix(mix: Mix, changes: Partial<MixState> = {}) {
@@ -326,12 +352,23 @@ export function createMixStore(
       show(changes);
       return;
     }
-    const next = updateMix(songs, random, leaveOut, method, mix);
+    const next = updateMix(songs, random, leaveOut, method, mix, idsOff());
     if (next.songs === mix.songs) {
       update({ ...changes, mix: next, missing: findLoading() });
     } else {
       replaceMix(next, changes);
     }
+  }
+
+  function setOn(song: Song, isOn: boolean) {
+    const { mix, isSaving } = store.get();
+    if (!mix || isSaving) return;
+    const off = new Set(mix.off);
+    if (isOn) off.delete(song.id);
+    else off.add(song.id);
+    show({ mix: turnOff(mix, off) });
+    // Kept with her picks, so it lasts for as long as the song is one of them.
+    picks.setOff(copyIds(mix, song), !isOn);
   }
 
   function startFresh() {
@@ -362,7 +399,7 @@ export function createMixStore(
         missing,
         failure: findUnconfirmed(latest) ?? failure,
       });
-      checkMissing();
+      followPicks();
     };
   }
 
@@ -387,7 +424,8 @@ export function createMixStore(
   async function save() {
     const { mix, isSaving, saveCount } = store.get();
     const name = store.get().name.trim();
-    if (!mix || hasTooFew(mix) || !name || isSaving) return;
+    if (!mix || hasTooFew(mix) || tooFewOnWords(mix)) return;
+    if (!name || isSaving) return;
     update({
       isSaving: true,
       saveCount: saveCount + 1,
@@ -399,7 +437,7 @@ export function createMixStore(
     try {
       await service.createPlaylist({
         name,
-        songs: mix.songs,
+        songs: mix.on,
       });
       if (isStopped) {
         recordLateSave(name);
@@ -407,11 +445,10 @@ export function createMixStore(
       }
       storeSaving(storage, undefined);
       const usedNames = withName(store.get().usedNames, name);
-      const { songs, albums } = mix;
       update({
         // Until Saved is shown, another press would make a second playlist.
         isSaving: isOpen,
-        lastSave: { name, songs, albums },
+        lastSave: { name, songs: mix.on, albums: savedAlbums(mix) },
         usedNames,
         name: unusedName(name, usedNames),
         interrupted: undefined,
@@ -431,7 +468,7 @@ export function createMixStore(
         ...describeFailure(failureFrom(error), name, mix),
       });
     }
-    checkMissing();
+    followPicks();
   }
 
   function describeFailure(
@@ -446,7 +483,7 @@ export function createMixStore(
       case 'partial-save': {
         const nextName = unusedName(name, usedNames);
         const saved = failure.saved.length;
-        const total = mix.songs.length;
+        const total = mix.on.length;
         return {
           failure: { kind: failure.kind, name, nextName, saved, total },
           usedNames,
@@ -458,8 +495,8 @@ export function createMixStore(
     }
   }
 
-  checkMissing();
-  const stopFollowingPicks = picks.subscribe(checkMissing);
+  followPicks();
+  const stopFollowingPicks = picks.subscribe(followPicks);
 
   return {
     get: store.get,
@@ -467,6 +504,7 @@ export function createMixStore(
     shuffle,
     setLeaveOut,
     setMethod,
+    setOn,
     startFresh,
     open() {
       isOpen = true;
@@ -481,7 +519,7 @@ export function createMixStore(
       if (hasSaved) {
         hasSaved = false;
         show({ isSaving: false });
-        checkMissing();
+        followPicks();
       }
     },
     setName(name) {

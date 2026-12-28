@@ -526,3 +526,62 @@ describe('swapping every pick for a playlist', () => {
     expect(store.get().notice).toBeUndefined();
   });
 });
+
+describe('turning songs off in the mix', () => {
+  const offIds = (store = app.store) =>
+    store
+      .get()
+      .picks.items.filter(({ isOff }) => isOff)
+      .map(({ song }) => song.id);
+  const [first, second] = harbourSongs as [Song, Song, Song];
+  beforeEach(() => app.store.addAlbumSongs(harbour, harbourSongs));
+
+  test('is remembered, and keeps the song in her picks', () => {
+    const { store, service, storage } = app;
+    store.setOff([first.id, second.id], true);
+    store.setOff([second.id], false);
+    expect(offIds()).toEqual([first.id]);
+    expect(store.get().picks.items).toHaveLength(3);
+    expect(offIds(createPicksStore(service, storage, () => {}))).toEqual([
+      first.id,
+    ]);
+  });
+
+  test('is forgotten once the song is removed, unless that is undone', () => {
+    const { store } = app;
+    store.setOff([first.id], true);
+    store.removeSong(first);
+    store.undo();
+    expect(offIds()).toEqual([first.id]);
+    store.removeSong(first);
+    store.addSong(first);
+    expect(offIds()).toEqual([]);
+  });
+
+  test('is forgotten by clearing, unless that is undone', () => {
+    const { store } = app;
+    store.setOff([first.id], true);
+    store.clear();
+    store.undo();
+    expect(offIds()).toEqual([first.id]);
+  });
+
+  test('lasts when an earlier change is undone', () => {
+    const { store } = app;
+    store.addSong(nightSongs[0] as Song);
+    store.setOff([first.id], true);
+    store.undo();
+    expect(store.get().picks.items).toHaveLength(3);
+    expect(offIds()).toEqual([first.id]);
+  });
+
+  test('is forgotten for a playlist with the same song, until undone', () => {
+    const { store } = app;
+    store.setOff([first.id], true);
+    store.replaceAll(roadTrip, harbourSongs, () => {});
+    expect(offIds()).toEqual([]);
+    store.setOff([second.id], true);
+    store.undo();
+    expect(offIds()).toEqual([first.id]);
+  });
+});

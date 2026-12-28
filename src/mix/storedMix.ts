@@ -9,7 +9,7 @@ export type MixStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 type StoredMissing = Omit<MissingMusic, 'state'>;
 
-/** What a reload keeps. */
+/** What a reload keeps. Which songs are off is kept with her picks. */
 export interface StoredMix {
   usedNames: readonly string[];
   mix?: Mix | undefined;
@@ -81,7 +81,12 @@ export function saveMix(
   const data = {
     version: VERSION,
     ...rest,
-    mix: mix && { ...mix, albums: albumsAsPlaces(mix) },
+    mix: mix && {
+      ...mix,
+      on: undefined,
+      off: undefined,
+      albums: albumsAsPlaces(mix),
+    },
     lastSave: lastSave && { ...lastSave, albums: albumsAsPlaces(lastSave) },
   };
   try {
@@ -152,7 +157,8 @@ function readMix(data: unknown): Mix | undefined {
   if (!isRecord(data)) return undefined;
   const order = readOrder(data);
   // Mixes stored before she could leave songs out have none of the
-  // next three, and those from before she could choose a method have no method.
+  // next three, those from before she could choose a method have no method, and
+  // those from before she could turn songs off have no `startedOff`.
   const {
     duplicates,
     from,
@@ -160,13 +166,26 @@ function readMix(data: unknown): Mix | undefined {
     covers = [],
     leaveOut = leaveNothingOut,
     method = defaultMethod,
+    startedOff = [],
   } = data;
   if (!order || !isListOf(duplicates, isDuplicate)) return undefined;
-  if (!isListOf(from, isName)) return undefined;
+  if (!isListOf(from, isName) || !isListOf(startedOff, isName)) {
+    return undefined;
+  }
   if (!isListOf(live, isSong) || !isListOf(covers, isSong)) return undefined;
   if (!isLeaveOut(leaveOut) || !isMethod(method)) return undefined;
   const choices = { leaveOut, method };
-  const mix = { ...order, duplicates, live, covers, ...choices, from };
+  const mix = {
+    ...order,
+    on: order.songs,
+    off: new Set<string>(),
+    startedOff,
+    duplicates,
+    live,
+    covers,
+    ...choices,
+    from,
+  };
   return order.songs.length > 0 || hasTooFew(mix) ? mix : undefined;
 }
 

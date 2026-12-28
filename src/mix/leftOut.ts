@@ -1,7 +1,13 @@
 import type { Song } from '../music/types.ts';
 import { count } from '../ui/words.ts';
 import { findCoverLabel, findLiveLabel } from './labels.ts';
-import { describeRepeat, hasTooFew, type LeaveOut, type Mix } from './mix.ts';
+import {
+  describeRepeat,
+  hasTooFew,
+  type LeaveOut,
+  type Mix,
+  tooFewOnWords,
+} from './mix.ts';
 
 type Choice = keyof LeaveOut;
 
@@ -130,6 +136,8 @@ export function describeChoice(
   return words.join(' ');
 }
 
-export function shuffledAgain({ songs }: Mix): string {
-  return `Shuffled again, ${count(songs.length, 'song')}.`;
+export function shuffledAgain(mix: Mix): string {
+  const words = `Shuffled again, ${count(mix.on.length, 'song')}.`;
+  const tooFew = tooFewOnWords(mix);
+  return tooFew ? `${words} ${tooFew}` : words;
 }

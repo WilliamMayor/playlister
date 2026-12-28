@@ -964,3 +964,208 @@ describe('starting fresh with other picks', () => {
     expect(app.mix.get()).toMatchObject({ mix: undefined, name: '' });
   });
 });
+
+describe('turning songs on and off', () => {
+  const [one, two] = harbourSongs as [Song, Song];
+  const offIds = (mix = app.mix) => [...(mix.get().mix?.off ?? [])].sort();
+  const onIds = () => app.mix.get().mix?.on.map(({ id }) => id);
+
+  test('leaves every other song where it was, and can be turned back on', () => {
+    app.mix.open();
+    const { mix } = app.mix.get();
+    app.mix.setOn(one, false);
+    expect(app.mix.get().mix?.songs).toBe(mix?.songs);
+    expect(offIds()).toEqual(['h1']);
+    expect(onIds()).toEqual(app.order()?.filter((id) => id !== 'h1'));
+    expect(app.picks.get().picks.items).toHaveLength(8);
+    app.mix.setOn(one, true);
+    expect(app.mix.get().mix?.on).toBe(mix?.songs);
+  });
+
+  test('saves only the songs that are on, in the order shown', async () => {
+    app.picks.addAlbumSongs(night, nightSongs);
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.mix.setOn(nightSongs[0] as Song, false);
+    const expected = onIds();
+    expect(expected).toHaveLength(9);
+    await app.save();
+    expect(app.saves[0]?.playlist.songs.map(({ id }) => id)).toEqual(expected);
+    const { lastSave, mix } = app.mix.get();
+    expect(lastSave?.songs).toBe(mix?.on);
+    expect(lastSave?.albums.flat()).toHaveLength(9);
+    const stored = open(app.items).mix.get().lastSave;
+    expect(stored?.songs.map(({ id }) => id)).toEqual(expected);
+    expect(stored?.albums).toEqual(lastSave?.albums);
+  });
+
+  test('counts only the songs being saved when part of it fails', async () => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    const saved = harbourSongs.slice(1, 3);
+    await app.save({ kind: 'partial-save', saved } as unknown as MusicFailure);
+    expect(app.mix.get().failure).toMatchObject({ saved: 2, total: 7 });
+  });
+
+  test('cannot be done during a save, even by undoing a change', async () => {
+    app.mix.open();
+    app.mix.save();
+    app.mix.setOn(one, false);
+    app.picks.setOff([two.id], true);
+    expect(offIds()).toEqual([]);
+    app.saves[0]?.fail({ kind: 'offline' });
+    await settle();
+    expect(offIds()).toEqual(['h2']);
+  });
+
+  test.each<[string, () => void]>([
+    ['shuffling again', () => app.mix.shuffle()],
+    ['choosing how to shuffle', () => app.mix.setMethod('random')],
+    ['leaving songs out', () => app.mix.setLeaveOut('live', true)],
+    [
+      'adding and removing other picks',
+      () => {
+        app.mix.close();
+        app.picks.addAlbumSongs(night, nightSongs);
+        app.picks.removeSong(harbourSongs[7] as Song);
+        app.mix.open();
+      },
+    ],
+    [
+      'removing it and undoing that',
+      () => {
+        app.mix.close();
+        app.picks.removeSong(one);
+        app.picks.undo();
+        app.mix.open();
+      },
+    ],
+    [
+      'starting over and undoing that',
+      () => {
+        app.mix.close();
+        app.mix.startOver();
+        app.picks.undo();
+        app.mix.open();
+      },
+    ],
+    [
+      'a reload',
+      () => {
+        app = open(app.items);
+        app.mix.open();
+      },
+    ],
+  ])('lasts through %s', (_, change) => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.mix.setOn(two, false);
+    change();
+    expect(offIds()).toEqual(['h1', 'h2']);
+  });
+
+  test('puts songs that are off last in a new order', () => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.mix.shuffle();
+    expect(app.order()?.at(-1)).toBe('h1');
+  });
+
+  test('a song left out and brought back is still off', () => {
+    const concert = makeSong({ id: 'l', title: 'Sara (Live)' });
+    app.picks.addSong(concert);
+    app.mix.open();
+    app.mix.setOn(concert, false);
+    app.mix.setLeaveOut('live', true);
+    expect(offIds()).toEqual([]);
+    app.mix.setLeaveOut('live', false);
+    expect(offIds()).toEqual(['l']);
+  });
+
+  test.each<[string, () => void]>([
+    [
+      'removes the song and adds it again',
+      () => {
+        app.picks.removeSong(one);
+        app.picks.addSong(one);
+      },
+    ],
+    [
+      'clears her picks',
+      () => {
+        app.picks.clear();
+        app.picks.addAlbumSongs(harbour, harbourSongs);
+      },
+    ],
+    [
+      'starts a new mix',
+      () => {
+        app.mix.startOver();
+        app.picks.addAlbumSongs(harbour, harbourSongs);
+      },
+    ],
+  ])('is forgotten when she %s', (_, change) => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.mix.close();
+    change();
+    app.mix.open();
+    expect(app.order()).toHaveLength(8);
+    expect(offIds()).toEqual([]);
+  });
+
+  test('is forgotten by reshuffling a playlist, until that is undone', () => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    const { mix } = app.mix.get();
+    let goBack = () => {};
+    const playlist = { id: 'p', name: 'Road trip' };
+    app.picks.replaceAll(playlist, harbourSongs, () => goBack());
+    goBack = app.mix.startFresh();
+    expect(offIds()).toEqual([]);
+    app.mix.setOn(two, false);
+    app.picks.undo();
+    expect(app.mix.get().mix).toEqual(mix);
+    expect(offIds()).toEqual(['h1']);
+  });
+
+  test('turns every copy of a song on or off', () => {
+    const copy = { ...one, id: 'copy', albumId: 'other' };
+    app.picks.addSong(copy);
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.picks.removeSong(one);
+    app.mix.open();
+    expect(offIds()).toEqual(['copy']);
+  });
+
+  test('with fewer than two on, saves nothing', () => {
+    app.mix.open();
+    for (const song of harbourSongs.slice(1)) app.mix.setOn(song, false);
+    app.mix.save();
+    expect(app.saves).toHaveLength(0);
+    app.mix.setOn(two, true);
+    app.mix.save();
+    expect(app.saves[0]?.playlist.songs).toHaveLength(2);
+  });
+
+  test('a mix stored before songs could be turned off has them all on', () => {
+    app.mix.open();
+    const key = 'playlister:mix:apple';
+    const data = JSON.parse(app.items.get(key) ?? '');
+    delete data.mix.startedOff;
+    app.items.set(key, JSON.stringify(data));
+    const next = open(app.items);
+    next.mix.open();
+    expect(next.order()).toEqual(app.order());
+    expect(next.mix.get().mix?.on).toHaveLength(8);
+  });
+
+  test('a stored mix knows which songs its order was made for', () => {
+    app.mix.open();
+    app.mix.setOn(one, false);
+    app.mix.shuffle();
+    app.mix.setOn(one, true);
+    expect(open(app.items).mix.get().mix?.startedOff).toEqual(['h1']);
+  });
+});
