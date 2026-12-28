@@ -4,9 +4,12 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 const findPlace = (element: HTMLElement) =>
   element.getBoundingClientRect().top + scrollY;
 
-/** Some browsers keep the page still themselves, which would move it twice. */
+/**
+ * Some browsers keep the page still themselves, which would move it twice. Set
+ * on the body because near the end of the page Chrome ignores it on the root.
+ */
 function setAnchoring(value: 'none' | '') {
-  document.documentElement.style.overflowAnchor = value;
+  document.body.style.overflowAnchor = value;
 }
 
 /**
