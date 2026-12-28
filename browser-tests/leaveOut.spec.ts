@@ -239,8 +239,14 @@ test.describe('the list on a wide window', () => {
     }).toPass();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before);
     await expectButtonsInView(page);
-    await page.keyboard.press('End');
-    await expect(page.getByRole('contentinfo')).toBeInViewport();
+    // More than once if need be: Chromium can ignore a key pressed just as the
+    // scroll from an earlier one ends, on any page.
+    await expect(async () => {
+      await page.keyboard.press('End');
+      await expect(page.getByRole('contentinfo')).toBeInViewport({
+        timeout: 1000,
+      });
+    }).toPass();
     await expectButtonsInView(page);
   });
 
