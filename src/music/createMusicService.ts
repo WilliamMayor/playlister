@@ -23,6 +23,7 @@ function createMissingMusicService(): MusicService {
     search: fail,
     getArtistAlbums: fail,
     getAlbumSongs: fail,
+    getRelatedSongs: fail,
     getLibraryPlaylists: fail,
     getPlaylistSongs: fail,
     createPlaylist: fail,

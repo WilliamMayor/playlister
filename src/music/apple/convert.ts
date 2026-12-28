@@ -24,7 +24,10 @@ export interface Resource {
     trackNumber?: number;
     url?: string;
   };
-  relationships?: { catalog?: { data?: Resource[] } };
+  relationships?: Partial<Record<'artists' | 'catalog', { data?: Resource[] }>>;
+  views?: Partial<
+    Record<'similar-artists' | 'top-songs', { data?: Resource[] }>
+  >;
 }
 
 /** Pixels. Sharp at 200 CSS pixels on a phone's 3x screen. */

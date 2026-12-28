@@ -1,6 +1,6 @@
 # Working on Playlister
 
-What the app is and how to run it: `README.md`. The full plan is `build-plan.md` on Kando task #eda.
+What the app is and how to run it: `README.md`.
 
 ## Commands
 
@@ -38,7 +38,7 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/music/service.ts` | The `MusicService` interface |
 | `src/music/errors.ts` | Every way a service call can fail |
 | `src/music/createMusicService.ts` | The only place that creates a service. Without a token, one that lets nobody in |
-| `src/music/apple/` | Apple Music service. #9jy lists what has and hasn't been checked against Apple |
+| `src/music/apple/` | Apple Music service. `related.ts` finds songs like hers by new artists, for `getRelatedSongs`. What counts as a good match is all in `goodMatches.ts`, with the reasons |
 | `src/music/fake.ts` | In-memory service and `makeSong`, for tests |
 | `src/shuffle/shuffle.ts` | `shuffleSongs(songs, random, method)`, a pure function. The `ShuffleMethod` is `spread`, Playlister's own and the default, which keeps related songs apart (the comment at the top explains the trade-off), or `random`, where every order is equally likely. Both remove repeats first. Use the album groups it returns: grouping the result again can differ. Pass `Math.random`, or `createRandom(seed)` in tests |
 | `browser-tests/` | Playwright tests. `mockApple.ts` stands in for Apple, with invented music, and can hold back, refuse or change any reply. `startSignedIn` skips Welcome |
@@ -57,9 +57,9 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - **Failures:** service methods reject with `MusicServiceError`; switch on `error.failure.kind`. Finding nothing is not a failure, and resolves with empty lists. An aborted request rejects with the signal's reason, which screens should ignore.
 - **Signing in:** use `SignInButton`, or call `signIn()` first thing in the click handler. After any wait, the browser may block Apple's window.
 - **Speaking to screen readers:** call `announce(text)` from `useStores()`. `Toast` and problem `Note`s announce themselves.
-- **Songs that can't be played:** `search` and `getAlbumSongs` return them marked `unavailable`. Show them, but don't offer to add them. `addSongs` in `picks.ts` leaves them out, so they never reach a mix. `getPlaylistSongs` lists them separately.
+- **Songs that can't be played:** `search` and `getAlbumSongs` return them marked `unavailable`. Show them, but don't offer to add them. `addSongs` in `picks.ts` leaves them out, so they never reach a mix. `getPlaylistSongs` lists them separately, and `getRelatedSongs` leaves them out.
 - **Missing data is normal.** Album, disc, track and ISRC are optional on `Song`.
-- **Changing `types.ts`, `service.ts` or `errors.ts`** affects other tasks. Comment on each task that depends on them, and update the fake.
+- **Changing `types.ts`, `service.ts` or `errors.ts`** affects other work in progress. Point it out when you hand your work over, and update the fake.
 - **Imports** include the file extension (`./types.ts`).
 - **Addresses:** the site is served from a sub-path by a static host. Never write a root-relative address like `/logo.svg`; import the asset, or use `import.meta.env.BASE_URL`. Pages can't have their own paths (`/search` would be a 404 on reload), so use the hash if you need one.
 - **Accessibility:** WCAG 2.2 AA, from 320px wide.
@@ -73,25 +73,26 @@ To avoid collisions while tasks run in parallel, keep to your task's own files a
 - The build reads the signed developer token from `VITE_APPLE_MUSIC_TOKEN`. Anything named `VITE_*` ends up in the public page, so the private key must never be in one.
 - Only the `token` job in `deploy.yml` may use the private key. Keep `npm ci` and other third-party code out of that job, and never use `pull_request_target`.
 
-## Review, merge and hand on
+## Review, then merge
 
-**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, only as step 3 below, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy. billy decided this on 2026-12-27, and it replaces "Nobody pushes" in `build-plan.md`. Otherwise, if billy or `build-plan.md` says something different from this section, that wins.
+1. **Build** on a branch. Get `npm run check` passing and commit.
+2. **Review.** Someone other than the builder reviews the branch. Fix what they find and have it checked again, until they approve it. Nothing is merged or pushed during review.
+3. **Merge** to the local `main` once the reviewer approves. Don't wait to ask billy. See below.
+4. **Close** the branch and worktree, then say what changed, how to try it, and that it is merged but not pushed.
 
-1. **Build** on your task's branch. Get `npm run check` passing, commit, comment on the task, and delegate it to **reviewer**.
-2. **Review.** The reviewer saves `review.md` on the task and delegates it back to whoever built it, even when approved, saying "Approved, please merge" or "Changes needed".
-3. **Merge**, once approved:
-   1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`.
-   2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, another agent is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
-   3. `git -C /var/home/wmayor/Projects/playlister push origin main`. First check with `git log origin/main..main` that everything it would send has been reviewed. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` as in step 1.
-   4. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or comment on what failed.
-   5. Move the task to **review**, which means "merged and live, waiting for billy to mark it done".
-4. **Start what is next.** In the task table in `build-plan.md`, find the tasks that needed yours. Delegate each one to the agent listed if everything it needs is merged, it is still in To do and it has no delegate. Check with `git log main --merges` and the task's status. Never delegate #9jy, which is for billy.
-5. **Clear your own delegation** last, because that ends your session.
+**Only billy pushes.** Never push unless billy explicitly tells you to. The reviewer's approval is not permission to push.
 
-If a task has no commits, skip the merge. It counts as merged when it moves to review.
+If something is unclear and the choice can be undone, take the sensible option, say so when you hand over, and carry on. Otherwise ask billy.
 
-When stuck:
+### Merging and closing
 
-- For a choice that can be undone, take the sensible option, record it in a comment and carry on.
-- After two rounds of "changes needed", or for a question about scope, comment on #eda, delegate **#eda** to planner, and clear your own delegation.
-- Put follow-ups you don't need for your own criteria in child tasks of #eda, assigned to billy, with no delegate.
+1. In your worktree, `git merge main`, fix conflicts, then `npm ci` and `npm run check`. If fixing conflicts changed how anything works, go back to review.
+2. `git -C /var/home/wmayor/Projects/playlister merge --no-ff <branch>`. That folder has `main` checked out. Don't work in it, and leave it clean and on `main`. If git says it is locked, someone else is merging, so try again. If it conflicts, run `git -C /var/home/wmayor/Projects/playlister merge --abort` and go back to step 1.
+3. Check that the merge is in `main`, and that `git status --ignored` in your worktree shows nothing worth keeping. Then, from `/var/home/wmayor/Projects/playlister`, run `git worktree remove <worktree>` and `git branch -d <branch>`. Never force either one: if git refuses, find out why. Close only your own branch and worktree.
+
+### Pushing, only when billy tells you to
+
+**Pushing `main` updates the live site** at <https://williammayor.github.io/playlister/>, and the repo is public. Push only `main`, and never force-push. Don't change GitHub's settings, secrets or variables; ask billy.
+
+1. Check with `git log origin/main..main` that billy has agreed to everything it would send, as `main` can hold merged work billy hasn't seen, then `git -C /var/home/wmayor/Projects/playlister push origin main`. If GitHub refuses because it has newer commits, don't force it: `git fetch`, then merge `origin/main` into a branch and that into `main`, as in "Merging and closing".
+2. Check that the **Deploy** run for your commit passes, with `gh run list` and `gh run view`. If it fails, the site stays as it was. Fix it, or tell billy what failed.

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRandom } from '../shuffle/random.ts';
 import { MusicServiceError } from './errors.ts';
 import { createFakeMusicService, makeSong } from './fake.ts';
 
@@ -127,5 +128,33 @@ describe('fake music service', () => {
     await service.signOut();
     expect(service.getSignInState()).toBe('signed-out');
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('related songs in the fake', () => {
+  const related = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) =>
+    makeSong({ id: name, artist: name }),
+  );
+  const mine = [makeSong({ id: 'mine', artist: 'B' })];
+  const find = (max: number, seed = 1) =>
+    createFakeMusicService({
+      related: [...related, makeSong({ id: 'gone', unavailable: true })],
+    }).getRelatedSongs(mine, max, createRandom(seed));
+  const idsOf = (songs: { id: string }[]) => songs.map(({ id }) => id).join('');
+
+  it('leaves out her artists and songs that are unavailable', async () => {
+    expect(idsOf(await find(50))).toBe('ACDEF');
+  });
+
+  it('chooses by seed, and keeps the best first', async () => {
+    const choices = [];
+    for (const seed of [1, 2, 3, 4]) {
+      const chosen = idsOf(await find(3, seed));
+      expect(chosen).toHaveLength(3);
+      expect([...chosen].sort().join('')).toBe(chosen);
+      expect(idsOf(await find(3, seed))).toBe(chosen);
+      choices.push(chosen);
+    }
+    expect(new Set(choices).size).toBeGreaterThan(1);
   });
 });
