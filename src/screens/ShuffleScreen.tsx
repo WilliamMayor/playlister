@@ -19,6 +19,7 @@ import { LeaveOutChoices, LeftOutList } from '../ui/LeaveOut.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
 import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
+import { ShuffleMethodChoices } from '../ui/ShuffleMethodChoices.tsx';
 import { useGlide } from '../ui/useGlide.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
@@ -86,6 +87,7 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
               </p>
             </div>
           )}
+          {!isTooFew && <ShuffleMethodChoices mix={mix} />}
           <LeaveOutChoices mix={mix} />
         </div>
         <LeftOutList mix={mix} />
