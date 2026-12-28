@@ -15,8 +15,10 @@ export interface NewSongs {
   spares: readonly Song[];
   /** Artists of songs that she turned off and then shuffled away. */
   unwanted: readonly string[];
-  /** The picks they were found for. Missing if it is time to look (again). */
+  /** The picks they were found for. Missing if there has been no search. */
   from: readonly string[] | undefined;
+  /** Whether to look again, even for the same picks. */
+  needsMore: boolean;
 }
 
 export const noNewSongs: NewSongs = {
@@ -25,6 +27,7 @@ export const noNewSongs: NewSongs = {
   spares: [],
   unwanted: [],
   from: undefined,
+  needsMore: false,
 };
 
 /** At least this many of hers go before each new song. */
@@ -75,7 +78,11 @@ export function addFound(
 
 /**
  * For a new order of hers. Keeps those that are on, and replaces the others with
- * spares. If there aren't enough, `from` goes, so that she gets another search.
+ * spares. If there aren't enough, she gets another search.
+ *
+ * If her picks have changed, the old songs may not suit the new ones. So they
+ * keep only the share of the room that matches how many of her songs they were
+ * found for, and the rest waits for a search. Adding music alone never takes any out.
  */
 export function renew(
   before: NewSongs,
@@ -84,15 +91,23 @@ export function renew(
   random: RandomSource,
 ): NewSongs {
   const ids = new Set(own.from);
-  if (before.from && !before.from.some((id) => ids.has(id))) return noNewSongs;
+  const foundFor = new Set(before.from ?? own.from);
+  const kept = [...foundFor].filter((id) => ids.has(id)).length;
+  if (kept === 0) return noNewSongs;
+  const hasChanged = kept < ids.size || kept < foundFor.size;
   const off = new Set(before.off);
   const turnedOff = before.added.filter(({ song }) => off.has(song.id));
   const unwanted = [
     ...before.unwanted,
     ...turnedOff.map(({ song }) => simplify(song.artist)),
   ];
-  const pool = [...before.added.map(({ song }) => song), ...before.spares];
-  const room = roomFor(own.on.length);
+  const pool = [
+    ...before.added.map(({ song }) => song),
+    ...(hasChanged ? [] : before.spares),
+  ];
+  const keptOn = own.on.filter(({ id }) => foundFor.has(id)).length;
+  const share = keptOn / Math.max(own.on.length, 1);
+  const room = Math.ceil(roomFor(own.on.length) * share);
   const chosen = findUsable(pool, picked, own.leaveOut, unwanted);
   const added = place(own, chosen.slice(0, room), random);
   const lacksSome =
@@ -100,9 +115,10 @@ export function renew(
   return {
     added,
     off: [],
-    spares: findSpares(pool, added, unwanted),
+    spares: hasChanged ? [] : findSpares(pool, added, unwanted),
     unwanted,
-    from: lacksSome ? undefined : before.from,
+    from: before.from,
+    needsMore: before.needsMore || hasChanged || lacksSome,
   };
 }
 

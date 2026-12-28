@@ -255,11 +255,11 @@ describe('a new order', () => {
 
   test('asks to look again only if some she turned off couldn’t be replaced', () => {
     const few = looked(3);
-    expect(renew(few, next, picked, createRandom(1)).from).toEqual(own.from);
+    expect(renew(few, next, picked, createRandom(1)).needsMore).toBe(false);
     const [gone = ''] = added(few);
     const after = renew({ ...few, off: [gone] }, next, picked, createRandom(1));
     expect(added(after)).toHaveLength(2);
-    expect(after.from).toBeUndefined();
+    expect(after.needsMore).toBe(true);
   });
 
   test('of other picks altogether forgets everything', () => {

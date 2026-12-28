@@ -31,7 +31,7 @@ import {
   renew,
   roomFor,
 } from './newSongs.ts';
-import { addedWords, noneWords } from './newSongsWords.ts';
+import { addedWords, NO_ROOM, noneWords } from './newSongsWords.ts';
 import {
   loadLeaveOut,
   loadMethod,
@@ -261,7 +261,9 @@ export function createMixStore(
   function describeSearch(wantsNew: boolean): NewSongsSearch {
     if (search) return { state: 'looking' };
     if (failed) return { state: 'failed', failure: failed.failure };
-    if (!wantsNew || !found.from) return { state: 'idle' };
+    if (!wantsNew || !found.from || found.needsMore) {
+      return { state: 'idle' };
+    }
     return { state: 'done', hasRunOut: found.unwanted.length > 0 };
   }
 
@@ -389,7 +391,7 @@ export function createMixStore(
     if (isSaving || songs.length === 0) return;
     // None were good enough, but others may be chosen this time.
     if (found.added.length + found.spares.length === 0) {
-      found = { ...found, from: undefined };
+      found = { ...found, needsMore: true };
     }
     replaceMix(shuffleMix(songs, random, leaveOut, method, own, idsOff()));
   }
@@ -418,7 +420,8 @@ export function createMixStore(
     const { from } = own;
     if (search && !isSameSet(search.from, from)) stopLooking();
     if (failed && !isSameSet(failed.from, from)) failed = undefined;
-    const hasLooked = found.from && isSameSet(found.from, from);
+    const hasLooked =
+      !found.needsMore && found.from && isSameSet(found.from, from);
     if (search || failed || hasLooked) return;
     if (roomFor(own.on.length) > 0 && !hasTooFew(own)) void look(from);
   }
@@ -444,14 +447,20 @@ export function createMixStore(
       );
       if (search !== mine) return;
       search = undefined;
-      found = { ...found, from };
-      announce(takeIn(results) ?? noneWords(found.unwanted.length > 0));
+      found = { ...found, from, needsMore: false };
+      announce(takeIn(results) ?? nothingAddedWords());
     } catch (error) {
       if (search !== mine) return;
       search = undefined;
       failed = { failure: failureFrom(error), from };
       show();
     }
+  }
+
+  function nothingAddedWords(): string {
+    const count = found.added.length;
+    if (own && count > 0 && count >= roomFor(own.on.length)) return NO_ROOM;
+    return noneWords(count + found.unwanted.length > 0);
   }
 
   /** Puts these in the mix, and any spares. Returns what to say, if it did. */

@@ -199,17 +199,18 @@ function readStored(data: unknown): StoredMix | undefined {
 /** Undefined if there are none, as in mixes stored by earlier versions. */
 function readNewSongs(data: unknown, { songs }: Mix): NewSongs | undefined {
   if (!isRecord(data)) return undefined;
-  const { added, off, spares, unwanted, from } = data;
+  const { added, off, spares, unwanted, from, needsMore } = data;
   if (!isListOf(added, isAdded) || !isListOf(spares, isSong)) return undefined;
   if (!isListOf(off, isName) || !isListOf(unwanted, isName)) return undefined;
   if (from !== undefined && !isListOf(from, isName)) return undefined;
+  if (typeof needsMore !== 'boolean') return undefined;
   const ids = new Set([...songs, ...added.map(({ song }) => song)].map(toId));
   const areInOrder = added.every(
     ({ after }, index) =>
       after >= (added[index - 1]?.after ?? 0) && after <= songs.length,
   );
   return areInOrder && ids.size === songs.length + added.length
-    ? { added, off, spares, unwanted, from }
+    ? { added, off, spares, unwanted, from, needsMore }
     : undefined;
 }
 

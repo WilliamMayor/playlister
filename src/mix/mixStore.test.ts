@@ -1460,6 +1460,123 @@ describe('mixing in new songs', () => {
     expect(newIds()).toHaveLength(5);
   });
 
+  describe('once her picks have changed', () => {
+    const picksOf = (kind: string, count: number): Song[] =>
+      Array.from({ length: count }, (_, index) =>
+        makeSong({
+          id: `${kind}${index}`,
+          title: `${kind} ${index}`,
+          artist: `${kind} artist ${index}`,
+        }),
+      );
+    const pick = (songs: readonly Song[]) => {
+      for (const song of songs) app.picks.addSong(song);
+    };
+    const countNew = (from: number, to: number) =>
+      newIds().filter((id) => {
+        const number = Number(id.slice('new'.length));
+        return number >= from && number <= to;
+      }).length;
+    /** With 12 jazz songs, and the most new songs, numbered from 1. */
+    async function withJazz(found = news(26)) {
+      app.picks.clear();
+      pick(picksOf('Jazz', 12));
+      await withNew(found);
+      expect(newIds()).toHaveLength(6);
+      app.mix.close();
+    }
+
+    test('music she added gets new songs too, and those left on stay', async () => {
+      await withJazz();
+      const before = newIds();
+      pick(picksOf('Rock', 12));
+      app.mix.open();
+      expect(newIds()).toEqual(before);
+      await search().reply(news(32, 101));
+      expect(newIds()).toEqual(expect.arrayContaining(before));
+      expect(countNew(101, 132)).toBe(6);
+      expect(app.announced.at(-1)).toContain('6 new songs added.');
+    });
+
+    test('adding music that she leaves out takes none away', async () => {
+      app.mix.setLeaveOut('live', true);
+      await withJazz();
+      const before = newIds();
+      pick(
+        picksOf('Rock', 12).map((song) => ({
+          ...song,
+          title: `${song.title} (Live)`,
+        })),
+      );
+      app.mix.open();
+      expect(newIds()).toEqual(before);
+    });
+
+    test('music she swapped in isn’t crowded out by what suited the rest', async () => {
+      await withJazz();
+      for (const song of picksOf('Jazz', 12).slice(1)) {
+        app.picks.removeSong(song);
+      }
+      pick(picksOf('Rock', 11));
+      app.mix.open();
+      await search().reply(news(26, 101));
+      expect(countNew(1, 26)).toBe(1);
+      expect(countNew(101, 126)).toBe(5);
+    });
+
+    test('that holds even if she had just run out of good matches', async () => {
+      await withJazz(news(6));
+      app.mix.open();
+      turnOff('new1');
+      app.mix.shuffle();
+      app.mix.close();
+      for (const song of picksOf('Jazz', 12).slice(1)) {
+        app.picks.removeSong(song);
+      }
+      pick(picksOf('Rock', 11));
+      app.mix.open();
+      await search().reply(news(26, 101));
+      expect(countNew(1, 6)).toBe(1);
+      expect(countNew(101, 126)).toBe(5);
+    });
+
+    test('going back to the same picks before an answer looks again', async () => {
+      await withJazz();
+      const others = picksOf('Jazz', 12).slice(1);
+      for (const song of others) app.picks.removeSong(song);
+      pick(picksOf('Rock', 11));
+      app.mix.open();
+      app.mix.close();
+      for (const song of picksOf('Rock', 11)) app.picks.removeSong(song);
+      pick(others);
+      app.mix.open();
+      await search().reply(news(26));
+      expect(newIds()).toHaveLength(6);
+    });
+
+    test('doesn’t say it found none if there was only no room for them', async () => {
+      await withJazz();
+      pick(picksOf('Rock', 1));
+      app.mix.open();
+      await search().reply(news(26, 101));
+      expect(newIds()).toHaveLength(6);
+      expect(app.announced.at(-1)).toBe(
+        'There’s no room for more, so your new songs haven’t changed.',
+      );
+    });
+
+    test('says there are no more if it finds only what she has', async () => {
+      await withJazz();
+      pick(picksOf('Rock', 12));
+      app.mix.open();
+      await search().reply([]);
+      expect(newIds()).toHaveLength(6);
+      expect(app.announced.at(-1)).toBe(
+        'No more good matches, so none were added.',
+      );
+    });
+  });
+
   test('saves those that are on, in the order shown, and says which were new', async () => {
     await withNew();
     turnOff('new2');
