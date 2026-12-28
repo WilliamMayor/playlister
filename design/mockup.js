@@ -547,7 +547,8 @@ if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
 if (q.has('empty')) picks = [];
 let key;
 function render(focus) {
-  key = S[location.hash.slice(1)] ? location.hash.slice(1) : 'welcome';
+  // Taken from the list, never from the address, because it goes into the HTML
+  key = Object.keys(S).find((k) => k === location.hash.slice(1)) ?? 'welcome';
   sel.value = key;
   const r = S[key][1](),
     wel = key.startsWith('welcome'),
