@@ -26,12 +26,15 @@ jobs:
 
   # The only job that sees the private key. It has a machine to itself and
   # installs no packages, so no third-party code ever runs beside the key.
+  # The key belongs to the apple-key environment, which only main may use. A
+  # repository secret could be read by a workflow pushed to any branch.
   token:
     name: Sign the Apple token
     needs: check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: apple-key
     permissions:
       contents: read
       pages: read
