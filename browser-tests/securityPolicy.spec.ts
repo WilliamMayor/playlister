@@ -96,6 +96,10 @@ test('Apple’s player can fetch and play songs', async ({ page, refused }) => {
       true,
     );
   }
+  // The certificate Safari needs before it can play a whole song.
+  expect(
+    await canFetch(page, 'https://s.mzstatic.com/skdtool_2021_certbundle.bin'),
+  ).toBe(true);
   // It handles the sound in a worker, made from code it already has.
   const answer = await page.evaluate(
     () =>

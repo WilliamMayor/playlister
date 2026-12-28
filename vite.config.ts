@@ -20,7 +20,9 @@ const securityPolicy = [
   "script-src 'self' https://js-cdn.music.apple.com",
   // That player runs part of itself as a worker made from a blob.
   'worker-src blob:',
-  'connect-src https://*.apple.com',
+  // The second is where Apple keeps the FairPlay certificate, which Safari
+  // needs to play whole songs.
+  'connect-src https://*.apple.com https://s.mzstatic.com',
   'media-src blob: https://*.apple.com',
   // Covers. Those of her own playlists can come from *.blobstore.apple.com.
   "img-src 'self' data: https://*.mzstatic.com https://*.apple.com",
