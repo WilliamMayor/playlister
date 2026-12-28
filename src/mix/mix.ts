@@ -1,9 +1,13 @@
 import type { Song } from '../music/types.ts';
-import { colourAlbums, hasAlbum } from '../picks/colours.ts';
+import { colourAlbums, hasAlbum, hueFromId } from '../picks/colours.ts';
 import type { Pick as Picked } from '../picks/picks.ts';
 import { type Duplicate, simplify } from '../shuffle/duplicates.ts';
 import type { RandomSource } from '../shuffle/random.ts';
-import { type ShuffleMethod, shuffleSongs } from '../shuffle/shuffle.ts';
+import {
+  joinAlbums,
+  type ShuffleMethod,
+  shuffleSongs,
+} from '../shuffle/shuffle.ts';
 import { count } from '../ui/words.ts';
 import { findCoverLabel, findLiveLabel } from './labels.ts';
 
@@ -15,9 +19,17 @@ export interface LeaveOut {
 
 export const leaveNothingOut: LeaveOut = { live: false, covers: false };
 
+/** A new song, which she didn't pick, and where it goes. */
+export interface Added {
+  song: Song;
+  /** How many of her own songs come before it, including any that are off. */
+  after: number;
+}
+
 /**
  * An order for her picks. It never changes: shuffling again makes another, and
- * turning a song on or off makes one with the same `songs`.
+ * turning a song on or off makes one with the same `songs`. Mixing in new songs
+ * makes one with other `songs` but the same `hers`.
  */
 export interface Mix {
   /** In the order shown, including any that are off. */
@@ -27,12 +39,20 @@ export interface Mix {
    * `songs` if they all are, and the same as before if nothing has changed.
    */
   on: readonly Song[];
+  /** Only the songs she picked. The same list as `songs` if there are no others. */
+  hers: readonly Song[];
+  /** New songs mixed in with hers, in the order shown. */
+  added: readonly Added[];
+  /** The IDs of those. */
+  newIds: ReadonlySet<string>;
   /** The IDs of songs she has turned off. */
   off: ReadonlySet<string>;
   /** Those that were off when this order was made, which it put at the end. */
   startedOff: readonly string[];
-  /** The same songs, grouped by album. */
+  /** Her songs, grouped by album. */
   albums: readonly (readonly Song[])[];
+  /** Those groups with the new songs in, and then the new songs' own albums. */
+  allAlbums: readonly (readonly Song[])[];
   duplicates: readonly Duplicate[];
   /** Left out because they are labelled live, in the order picked. */
   live: readonly Song[];
@@ -46,6 +66,7 @@ export interface Mix {
 }
 
 const MAX_TRIES = 20;
+const noNewIds: ReadonlySet<string> = new Set();
 
 /**
  * Tries not to give the order of `previous`, nor the one the songs came in,
@@ -74,12 +95,18 @@ export function shuffleMix(
   const placeOf = ({ id }: Song) => places.get(id) ?? places.size;
   const left = result.off.sort((a, b) => placeOf(a) - placeOf(b));
   const leftIds = left.map(({ id }) => id);
+  const songs = left.length > 0 ? [...result.songs, ...left] : result.songs;
+  const albums = result.albums.map((album) => album.songs);
   return {
-    songs: left.length > 0 ? [...result.songs, ...left] : result.songs,
+    songs,
+    hers: songs,
+    added: [],
+    newIds: noNewIds,
     on: result.songs,
     off: new Set(leftIds),
     startedOff: leftIds,
-    albums: result.albums.map(({ songs }) => songs),
+    albums,
+    allAlbums: albums,
     duplicates: result.duplicates,
     live,
     covers,
@@ -111,7 +138,7 @@ function sortSongs(picked: readonly Song[], leaveOut: LeaveOut) {
 
 /**
  * Like `shuffleMix`, but keeps the order if the same songs would be in it,
- * shuffled the same way.
+ * shuffled the same way. `previous` is a mix without new songs.
  */
 export function updateMix(
   picked: readonly Song[],
@@ -128,9 +155,51 @@ export function updateMix(
     mix.songs.length === before.size &&
     mix.songs.every(({ id }) => before.has(id));
   if (!isSame) return mix;
-  const { songs, albums, on, off: wasOff, startedOff } = previous;
-  const kept = { ...mix, songs, albums, on, off: wasOff, startedOff };
+  const { leaveOut: _, ...order } = previous;
+  const { live, covers, duplicates, from } = mix;
+  const kept = { ...order, leaveOut, live, covers, duplicates, from };
   return turnOff(kept, mix.off);
+}
+
+/**
+ * Puts new songs among hers, with these ones off. Takes a mix without any, whose
+ * order stays. The lists are those of `previous` if they would be the same.
+ */
+export function mixIn(
+  own: Mix,
+  added: readonly Added[],
+  off: ReadonlySet<string>,
+  previous?: Mix,
+): Mix {
+  if (added.length === 0) return own;
+  const isSame = previous?.hers === own.songs && previous.added === added;
+  const {
+    songs,
+    newIds,
+    allAlbums,
+    on,
+    off: wasOff,
+  } = isSame ? previous : interleave(own, added);
+  const mix = { ...own, songs, added, newIds, allAlbums, on, off: wasOff };
+  return turnOff(mix, new Set([...own.off, ...off]));
+}
+
+function interleave({ songs: hers, albums }: Mix, added: readonly Added[]) {
+  const songs: Song[] = [];
+  let taken = 0;
+  for (const { song, after } of added) {
+    songs.push(...hers.slice(taken, after), song);
+    taken = after;
+  }
+  songs.push(...hers.slice(taken));
+  const newSongs = added.map(({ song }) => song);
+  return {
+    songs,
+    newIds: new Set(newSongs.map(({ id }) => id)),
+    allAlbums: joinAlbums(albums, newSongs),
+    on: songs,
+    off: noNewIds,
+  };
 }
 
 /** The same order with only these songs off, or `mix` itself if they are. */
@@ -187,15 +256,32 @@ function isSameOrder(songs: readonly Song[], others?: readonly Song[]) {
   );
 }
 
-/** The hue of each song that has one, by ID. */
+/**
+ * The hue of each song that has one, by ID. New songs don't use up a colour: one
+ * on an album of hers has its colour, and the others go by their album's ID.
+ */
 export function mixHues({
   albums,
-}: Pick<Mix, 'albums'>): ReadonlyMap<string, number> {
-  return colourAlbums(albums).songs;
+  allAlbums = albums,
+}: Pick<Mix, 'albums'> & Partial<Pick<Mix, 'allAlbums'>>): ReadonlyMap<
+  string,
+  number
+> {
+  const { songs } = colourAlbums(albums);
+  if (allAlbums === albums) return songs;
+  const hues = new Map(songs);
+  allAlbums.forEach((group, index) => {
+    const known = songs.get(albums[index]?.[0]?.id ?? '');
+    for (const { id, albumId } of group) {
+      const hue = known ?? (albumId && hueFromId(albumId));
+      if (!hues.has(id) && typeof hue === 'number') hues.set(id, hue);
+    }
+  });
+  return hues;
 }
 
 /**
- * The songs saved, grouped by album. An album with none left keeps its place, so
+ * Her songs saved, grouped by album. An album with none left keeps its place, so
  * that the others keep their colours.
  */
 export function savedAlbums({ albums, off }: Mix): Mix['albums'] {
@@ -226,7 +312,7 @@ function smallestGap(songs: readonly Song[], albums: Mix['albums']): number {
 /** What is true of the order with only these songs off. */
 function describeSpacing(mix: Mix, off: ReadonlySet<string>) {
   const songs = mix.songs.filter(({ id }) => !off.has(id));
-  const albums = withoutOff(mix.albums, off);
+  const albums = withoutOff(mix.allAlbums, off);
   const largest = albums.reduce((a, b) => (b.length > a.length ? b : a), []);
   return {
     gap: smallestGap(songs, albums),
@@ -239,13 +325,24 @@ function describeSpacing(mix: Mix, off: ReadonlySet<string>) {
 /** Only promises what is true of this order, for the songs that are on. */
 export function describeMix(mix: Mix): string {
   const off = mix.off.size;
-  if (off === 0) return describeOrder(mix);
-  if (mix.on.length === 0) return 'Every song is turned off.';
-  return `${describeOrder(mix)} ${off.toLocaleString('en-GB')} more ${
-    off === 1
-      ? 'is turned off, so it won’t be saved.'
-      : 'are turned off, so they won’t be saved.'
-  }`;
+  if (off > 0 && mix.on.length === 0) return 'Every song is turned off.';
+  const words = [describeOrder(mix)];
+  const added = mix.on.filter(({ id }) => mix.newIds.has(id)).length;
+  if (added > 0) words.push(newWords(added));
+  if (off > 0) {
+    words.push(
+      `${off.toLocaleString('en-GB')} more ${
+        off === 1
+          ? 'is turned off, so it won’t be saved.'
+          : 'are turned off, so they won’t be saved.'
+      }`,
+    );
+  }
+  return words.join(' ');
+}
+
+export function newWords(count: number): string {
+  return `${count.toLocaleString('en-GB')} ${count === 1 ? 'is' : 'are'} new.`;
 }
 
 function describeOrder(mix: Mix): string {
@@ -282,8 +379,8 @@ export function crowdedAlbum(mix: Mix): string | undefined {
   if (now.albumCount < 2 || now.gap > 1) return undefined;
   if (now.largest !== made.largest || !now.isMostlyOne) return undefined;
   return (
-    mix.albums[now.largest]?.find(({ albumTitle }) => albumTitle)?.albumTitle ??
-    'one album'
+    mix.allAlbums[now.largest]?.find(({ albumTitle }) => albumTitle)
+      ?.albumTitle ?? 'one album'
   );
 }
 

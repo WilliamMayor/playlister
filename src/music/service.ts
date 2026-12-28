@@ -48,6 +48,12 @@ export interface MusicPlayer {
    * still plays its first song.
    */
   passOver(songIds: ReadonlySet<string>): void;
+  /**
+   * The list has changed around the song it is on, which carries on. `songs`
+   * starts with that one, and the rest follow it from now on. Does nothing
+   * after `stop`.
+   */
+  reorder(songs: readonly Song[]): void;
   pause(): void;
   /**
    * Carries on from the same point after `pause`. If it rejects as `unknown`,

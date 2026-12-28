@@ -75,6 +75,8 @@ export function createApplePlayer(session: Session): MusicPlayer {
   let hasNoProtection = false;
   /** So that it doesn't carry on by itself once she has. */
   let isPaused = false;
+  /** The song it is trying to go on to by itself, if it is between two. */
+  let nextUp: string | undefined;
   /** The run that is looking up more songs. */
   let extending: symbol | undefined;
   /** How often an abandoned lookup has replaced the queue. */
@@ -99,6 +101,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
   function forget() {
     run = undefined;
     isStarting = false;
+    nextUp = undefined;
     clearTimeout(settling);
     lastReport = '';
   }
@@ -321,9 +324,11 @@ export function createApplePlayer(session: Session): MusicPlayer {
     for (const [index, id] of rest.entries()) {
       const isStillWanted = () => id === before || !passedOver.has(id);
       if (!isStillWanted()) continue;
+      nextUp = id;
       try {
         await begin(rest.slice(index), mine, isStillWanted);
         if (run === mine) {
+          nextUp = undefined;
           report();
           void extend();
         }
@@ -388,8 +393,11 @@ export function createApplePlayer(session: Session): MusicPlayer {
       });
       return;
     }
-    const next = songId ? order.slice(order.indexOf(songId)) : after(currentId);
-    void carryOn(next);
+    // The song may have been taken out of the list since it was queued.
+    const isListed = songId !== undefined && order.includes(songId);
+    void carryOn(
+      isListed ? order.slice(order.indexOf(songId)) : after(currentId),
+    );
   }
 
   /** The songs to add to the queue, if it needs any. */
@@ -513,6 +521,16 @@ export function createApplePlayer(session: Session): MusicPlayer {
       // What is queued is put right when a wrong song comes up. Doing so now
       // would interrupt this one.
       if (!isStarting) void extend();
+    },
+    reorder(songs) {
+      if (!run) return;
+      order = songs.map(({ id }) => id);
+      // As in passOver: a queue that is now wrong is put right later.
+      if (!isStarting) void extend();
+      else if (nextUp !== undefined && nextUp !== currentId) {
+        const rest = after(currentId);
+        if (rest.find(isWanted) !== nextUp) void carryOn(rest);
+      }
     },
     pause() {
       if (isStarting) {

@@ -14,6 +14,7 @@ import {
   type LeaveOut,
   type Mix,
   matchPicks,
+  mixIn,
   savedAlbums,
   shuffleMix,
   tooFewOnWords,
@@ -22,14 +23,27 @@ import {
 } from './mix.ts';
 import { suggestName, unusedName } from './names.ts';
 import {
+  addedWords,
+  addFound,
+  countToFind,
+  type NewSongs,
+  noNewSongs,
+  noneWords,
+  relabel,
+  renew,
+  roomFor,
+} from './newSongs.ts';
+import {
   loadLeaveOut,
   loadMethod,
   loadMix,
   loadSaving,
+  loadWantsNew,
   type MixStorage,
   saveLeaveOut,
   saveMethod,
   saveMix,
+  saveWantsNew,
   storeSaving,
 } from './storedMix.ts';
 
@@ -52,8 +66,23 @@ export interface LastSave {
   name: string;
   /** In the order saved. The same list as the mix's `on`, until a reload. */
   songs: readonly Song[];
+  /** Hers, without the new ones. */
   albums: Mix['albums'];
+  /** The IDs of songs that were new to her. */
+  newIds: readonly string[];
 }
+
+/** How finding new songs is going. What it found is in the mix. */
+export type NewSongsSearch =
+  /** She doesn't want any, or it can't look yet. */
+  | { state: 'idle' }
+  | { state: 'looking' }
+  | {
+      state: 'done';
+      /** There were some, but she has turned them off and shuffled again. */
+      hasRunOut: boolean;
+    }
+  | { state: 'failed'; failure: MusicFailure };
 
 /** An album or playlist that was still loading when she shuffled. */
 export interface MissingMusic {
@@ -71,6 +100,9 @@ export interface MixState {
   leaveOut: LeaveOut;
   /** How to shuffle. Kept for as long as `leaveOut`. */
   method: ShuffleMethod;
+  /** Whether to mix in new songs. Kept for as long as `leaveOut`. */
+  wantsNew: boolean;
+  newSongs: NewSongsSearch;
   /** What is in the name box. */
   name: string;
   isNameTyped: boolean;
@@ -101,6 +133,13 @@ export interface MixStore extends ReadableStore<MixState> {
    * while saving, or if it is the method in use.
    */
   setMethod(method: ShuffleMethod): void;
+  /**
+   * Whether to mix in new songs. The order of hers stays. Looks for some if it
+   * has none for these picks. Does nothing while saving.
+   */
+  setWantsNew(isOn: boolean): void;
+  /** Looks for new songs after a failure. */
+  lookAgain(): void;
   /**
    * Turns a song in the mix on or off, along with any copies of it. The order
    * stays. Does nothing while saving.
@@ -150,7 +189,7 @@ interface MixOptions {
 }
 
 export function createMixStore(
-  service: Pick<MusicService, 'createPlaylist'>,
+  service: Pick<MusicService, 'createPlaylist' | 'getRelatedSongs'>,
   picks: Pick<PicksStore, 'get' | 'subscribe' | 'clear' | 'setOff'>,
   {
     storage,
@@ -163,8 +202,17 @@ export function createMixStore(
 ): MixStore {
   const stored = loadMix(storage);
   const interrupted = loadSaving(storage);
+  /** Her mix without any new songs, which is what her picks are compared with. */
+  let own = stored?.mix;
+  /** New songs for it, kept even while she wants none. */
+  let found = stored?.newSongs ?? noNewSongs;
+  let search: { stop: AbortController; from: readonly string[] } | undefined;
+  /** Why the last search failed, and the picks it was for. */
+  let failed: { failure: MusicFailure; from: readonly string[] } | undefined;
   const store = createStore<MixState>({
-    mix: stored?.mix,
+    mix: own,
+    wantsNew: loadWantsNew(storage),
+    newSongs: { state: 'idle' },
     leaveOut: loadLeaveOut(storage),
     method: loadMethod(storage),
     name: stored?.name ?? '',
@@ -187,16 +235,44 @@ export function createMixStore(
   let hasSaved = false;
   let isStopped = false;
 
-  /** For what a reload doesn't keep. */
-  const show = (changes: Partial<MixState>) =>
-    store.set({ ...store.get(), ...changes });
+  type Changes = Partial<Omit<MixState, 'mix' | 'newSongs'>>;
 
-  function update(changes: Partial<MixState>) {
+  /** What the mix was last put together from. */
+  let shown: { own?: Mix; found?: NewSongs; wantsNew?: boolean } = {};
+
+  /** For what a reload doesn't keep. Also shows changes to `own` and `found`. */
+  function show(changes: Changes = {}) {
+    const next = { ...store.get(), ...changes };
+    const { wantsNew } = next;
+    // Otherwise it must stay the same one, or the whole screen is drawn again.
+    if (
+      shown.own !== own ||
+      shown.found !== found ||
+      shown.wantsNew !== wantsNew
+    ) {
+      next.mix =
+        own && wantsNew
+          ? mixIn(own, found.added, new Set(found.off), next.mix)
+          : own;
+      shown = { ...(own && { own }), found, wantsNew };
+    }
+    store.set({ ...next, newSongs: describeSearch(wantsNew) });
+  }
+
+  function describeSearch(wantsNew: boolean): NewSongsSearch {
+    if (search) return { state: 'looking' };
+    if (failed) return { state: 'failed', failure: failed.failure };
+    if (!wantsNew || !found.from) return { state: 'idle' };
+    return { state: 'done', hasRunOut: found.unwanted.length > 0 };
+  }
+
+  function update(changes: Changes) {
     show(changes);
     const { failure, missing, ...state } = store.get();
     saveMix(storage, {
       usedNames: state.usedNames,
-      mix: state.mix,
+      mix: own,
+      newSongs: found,
       name: state.name,
       isNameTyped: state.isNameTyped,
       missing: missing.map(({ id, title, isPlaylist }) => ({
@@ -240,17 +316,19 @@ export function createMixStore(
 
   /** Brings the mix up to date. Her picks can change on any screen. */
   function followPicks() {
-    const { mix, isSaving } = store.get();
-    if (!mix || isSaving) return;
-    const next = matchPicks(mix, picks.get().picks.items);
-    if (next !== mix) show({ mix: next });
+    if (!own || store.get().isSaving) return;
+    const next = matchPicks(own, picks.get().picks.items);
+    if (next !== own) {
+      own = next;
+      show();
+    }
     checkMissing();
   }
 
   /** Works out what the mix lacks. */
   function checkMissing() {
-    const { mix, missing, isSaving } = store.get();
-    if (!mix || isSaving) return;
+    const { missing, isSaving } = store.get();
+    if (!own || isSaving) return;
     const loading = findLoading();
     const isSame = (a: MissingMusic) => (b: MissingMusic) =>
       a.id === b.id && a.isPlaylist === b.isPlaylist;
@@ -260,7 +338,7 @@ export function createMixStore(
       ? loading.filter((music) => !missing.some(isSame(music)))
       : [];
 
-    const from = new Set(mix.from);
+    const from = new Set(own.from);
     const next = [...missing, ...added].map((music): MissingMusic => {
       if (loading.some(isSame(music))) return { ...music, state: 'loading' };
       const hasArrived = findSongIds(music).some((id) => !from.has(id));
@@ -272,7 +350,7 @@ export function createMixStore(
     // There is no order to protect, nor a button to shuffle again.
     if (
       isOpen &&
-      hasTooFew(mix) &&
+      hasTooFew(own) &&
       next.some(({ state }) => state === 'arrived')
     ) {
       shuffle();
@@ -307,25 +385,106 @@ export function createMixStore(
     );
 
   function shuffle() {
-    const { mix, leaveOut, method, isSaving } = store.get();
+    const { leaveOut, method, isSaving } = store.get();
     const songs = pickedSongs();
     if (isSaving || songs.length === 0) return;
-    replaceMix(shuffleMix(songs, random, leaveOut, method, mix, idsOff()));
+    // None were good enough, but others may be chosen this time.
+    if (found.added.length + found.spares.length === 0) {
+      found = { ...found, from: undefined };
+    }
+    replaceMix(shuffleMix(songs, random, leaveOut, method, own, idsOff()));
   }
 
-  function replaceMix(mix: Mix, changes: Partial<MixState> = {}) {
+  function replaceMix(mix: Mix, changes: Changes = {}) {
+    own = mix;
+    found = renew(found, own, pickedSongs(), random);
     const { name, isNameTyped, failure, usedNames, hasNews } = store.get();
     const { picks: picked } = picks.get();
     const keepsName = isNameTyped && name.trim() !== '';
     update({
       ...changes,
-      mix,
       name: keepsName ? name : suggestName(picked.items, usedNames, today()),
       isNameTyped: keepsName,
       missing: findLoading(),
       failure: failure && isKept(failure) ? failure : undefined,
       hasNews: hasNews && !failure,
     });
+    lookIfNeeded();
+  }
+
+  /** Whether it is time to look for new songs, which it does only once. */
+  function lookIfNeeded() {
+    const { wantsNew, isSaving } = store.get();
+    if (!isOpen || !wantsNew || isSaving || !own) return;
+    const { from } = own;
+    if (search && !isSameSet(search.from, from)) stopLooking();
+    if (failed && !isSameSet(failed.from, from)) failed = undefined;
+    const hasLooked = found.from && isSameSet(found.from, from);
+    if (search || failed || hasLooked) return;
+    if (roomFor(own.on.length) > 0 && !hasTooFew(own)) void look(from);
+  }
+
+  function stopLooking() {
+    if (!search) return;
+    search.stop.abort();
+    search = undefined;
+    show();
+  }
+
+  async function look(from: readonly string[]) {
+    const mine = { stop: new AbortController(), from };
+    search = mine;
+    show();
+    try {
+      const songs = pickedSongs();
+      const results = await service.getRelatedSongs(
+        songs,
+        countToFind(songs.length, found),
+        random,
+        { signal: mine.stop.signal },
+      );
+      if (search !== mine) return;
+      search = undefined;
+      found = { ...found, from };
+      announce(takeIn(results) ?? noneWords(found.unwanted.length > 0));
+    } catch (error) {
+      if (search !== mine) return;
+      search = undefined;
+      failed = { failure: failureFrom(error), from };
+      show();
+    }
+  }
+
+  /** Puts these in the mix, and any spares. Returns what to say, if it did. */
+  function takeIn(results: readonly Song[]): string | undefined {
+    if (!own) return undefined;
+    const before = new Set(found.added.map(({ song }) => song.id));
+    found = addFound(found, own, pickedSongs(), results, random);
+    update({});
+    const added = found.added.filter(({ song }) => !before.has(song.id));
+    return added.length > 0 ? addedWords(added.length) : undefined;
+  }
+
+  /** There may be some that had no room before, or that she had left out. */
+  function useSpares() {
+    if (!store.get().wantsNew || found.added.length || !found.spares.length) {
+      return;
+    }
+    const words = takeIn([]);
+    if (words) announce(words);
+  }
+
+  function setWantsNew(isOn: boolean) {
+    const { wantsNew, isSaving } = store.get();
+    if (isSaving || wantsNew === isOn) return;
+    saveWantsNew(storage, isOn);
+    if (!isOn) {
+      stopLooking();
+      failed = undefined;
+    }
+    update({ wantsNew: isOn });
+    useSpares();
+    lookIfNeeded();
   }
 
   function setLeaveOut(choice: keyof LeaveOut, isOn: boolean) {
@@ -346,15 +505,19 @@ export function createMixStore(
   function applyChoices(
     changes: Partial<Pick<MixState, 'leaveOut' | 'method'>>,
   ) {
-    const { mix, leaveOut, method } = { ...store.get(), ...changes };
+    const { leaveOut, method } = { ...store.get(), ...changes };
     const songs = pickedSongs();
-    if (!mix || songs.length === 0) {
+    if (!own || songs.length === 0) {
       show(changes);
       return;
     }
-    const next = updateMix(songs, random, leaveOut, method, mix, idsOff());
-    if (next.songs === mix.songs) {
-      update({ ...changes, mix: next, missing: findLoading() });
+    const next = updateMix(songs, random, leaveOut, method, own, idsOff());
+    if (next.songs === own.songs) {
+      own = next;
+      found = relabel(found, songs, leaveOut);
+      update({ ...changes, missing: findLoading() });
+      useSpares();
+      lookIfNeeded();
     } else {
       replaceMix(next, changes);
     }
@@ -362,13 +525,22 @@ export function createMixStore(
 
   function setOn(song: Song, isOn: boolean) {
     const { mix, isSaving } = store.get();
-    if (!mix || isSaving) return;
-    const off = new Set(mix.off);
+    if (!mix || !own || isSaving) return;
+    const isNew = mix.newIds.has(song.id);
+    const off = new Set(isNew ? found.off : own.off);
     if (isOn) off.delete(song.id);
     else off.add(song.id);
-    show({ mix: turnOff(mix, off) });
+    if (isNew) {
+      found = { ...found, off: [...off] };
+      update({});
+      return;
+    }
+    own = turnOff(own, off);
+    show();
     // Kept with her picks, so it lasts for as long as the song is one of them.
-    picks.setOff(copyIds(mix, song), !isOn);
+    picks.setOff(copyIds(own, song), !isOn);
+    useSpares();
+    lookIfNeeded();
   }
 
   function startFresh() {
@@ -376,10 +548,14 @@ export function createMixStore(
     const { items } = picks.get().picks;
     if (earlier.isSaving || items.length === 0) return () => {};
     // Only this kind is still true once there is another mix to save.
+    const [earlierOwn, earlierFound, earlierFailed] = [own, found, failed];
     const findUnconfirmed = ({ failure }: MixState) =>
       failure?.kind === 'save-unconfirmed' ? failure : undefined;
+    stopLooking();
+    own = shuffleMix(pickedSongs(), random, earlier.leaveOut, earlier.method);
+    found = noNewSongs;
+    failed = undefined;
     update({
-      mix: shuffleMix(pickedSongs(), random, earlier.leaveOut, earlier.method),
       name: suggestName(items, earlier.usedNames, today()),
       isNameTyped: false,
       missing: findLoading(),
@@ -390,10 +566,13 @@ export function createMixStore(
     return () => {
       const latest = store.get();
       if (latest.isSaving) return;
-      const { mix, name, isNameTyped, missing, usedNames, failure } = earlier;
+      const { name, isNameTyped, missing, usedNames, failure } = earlier;
       const isNameSafe = latest.usedNames === usedNames;
+      stopLooking();
+      own = earlierOwn;
+      found = earlierFound;
+      failed = earlierFailed;
       update({
-        mix,
         name: isNameSafe ? name : unusedName(name, latest.usedNames),
         isNameTyped,
         missing,
@@ -426,6 +605,8 @@ export function createMixStore(
     const name = store.get().name.trim();
     if (!mix || hasTooFew(mix) || tooFewOnWords(mix)) return;
     if (!name || isSaving) return;
+    // The playlist must be what she can see now.
+    stopLooking();
     update({
       isSaving: true,
       saveCount: saveCount + 1,
@@ -448,7 +629,12 @@ export function createMixStore(
       update({
         // Until Saved is shown, another press would make a second playlist.
         isSaving: isOpen,
-        lastSave: { name, songs: mix.on, albums: savedAlbums(mix) },
+        lastSave: {
+          name,
+          songs: mix.on,
+          albums: savedAlbums(mix),
+          newIds: mix.on.map(({ id }) => id).filter((id) => mix.newIds.has(id)),
+        },
         usedNames,
         name: unusedName(name, usedNames),
         interrupted: undefined,
@@ -469,13 +655,14 @@ export function createMixStore(
       });
     }
     followPicks();
+    lookIfNeeded();
   }
 
   function describeFailure(
     failure: MusicFailure,
     name: string,
     mix: Mix,
-  ): Partial<MixState> {
+  ): Changes {
     const usedNames = withName(store.get().usedNames, name);
     switch (failure.kind) {
       case 'save-unconfirmed':
@@ -495,6 +682,7 @@ export function createMixStore(
     }
   }
 
+  show();
   followPicks();
   const stopFollowingPicks = picks.subscribe(followPicks);
 
@@ -504,18 +692,27 @@ export function createMixStore(
     shuffle,
     setLeaveOut,
     setMethod,
+    setWantsNew,
+    lookAgain() {
+      if (store.get().isSaving) return;
+      failed = undefined;
+      show();
+      lookIfNeeded();
+    },
     setOn,
     startFresh,
     open() {
       isOpen = true;
-      const { mix, isSaving, failure } = store.get();
+      const { isSaving, failure } = store.get();
       // A failure is shown here, but a success is on Saved.
       if (failure) show({ hasNews: false });
-      if (!isSaving && !(mix && isCurrent(mix))) shuffle();
+      if (!isSaving && !(own && isCurrent(own))) shuffle();
       checkMissing();
+      lookIfNeeded();
     },
     close() {
       isOpen = false;
+      stopLooking();
       if (hasSaved) {
         hasSaved = false;
         show({ isSaving: false });
@@ -547,8 +744,11 @@ export function createMixStore(
     startOver() {
       if (store.get().isSaving) return;
       setInterrupted(undefined);
+      stopLooking();
+      own = undefined;
+      found = noNewSongs;
+      failed = undefined;
       update({
-        mix: undefined,
         name: '',
         isNameTyped: false,
         missing: [],
@@ -562,9 +762,15 @@ export function createMixStore(
     },
     stop() {
       isStopped = true;
+      stopLooking();
       stopFollowingPicks();
     },
   };
+}
+
+function isSameSet(some: readonly string[], others: readonly string[]) {
+  const ids = new Set(some);
+  return ids.size === new Set(others).size && others.every((id) => ids.has(id));
 }
 
 function isKept(failure: SaveFailure): failure is KeptFailure {

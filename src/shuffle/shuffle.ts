@@ -158,6 +158,43 @@ export function groupByAlbum(songs: readonly Song[]): AlbumGroup[] {
   return groups;
 }
 
+/**
+ * Adds songs to groups made already, which keep their places and come first. A
+ * song with no album ID, or whose album has none, goes by title.
+ */
+export function joinAlbums(
+  groups: readonly (readonly Song[])[],
+  songs: readonly Song[],
+): (readonly Song[])[] {
+  const joined = groups.map((group) => [...group]);
+  const byId = new Map<string, Song[]>();
+  const byTitle = new Map<string, Song[]>();
+  const byTitleWithoutId = new Map<string, Song[]>();
+  const note = (map: Map<string, Song[]>, key: string, group: Song[]) => {
+    if (key && !map.has(key)) map.set(key, group);
+  };
+  const noteAll = ({ albumId, albumTitle }: Song, group: Song[]) => {
+    const title = simplify(albumTitle ?? '');
+    note(byTitle, title, group);
+    if (albumId) note(byId, albumId, group);
+    else note(byTitleWithoutId, title, group);
+  };
+  for (const group of joined) for (const song of group) noteAll(song, group);
+  for (const song of songs) {
+    const title = simplify(song.albumTitle ?? '');
+    let group = song.albumId
+      ? (byId.get(song.albumId) ?? byTitleWithoutId.get(title))
+      : byTitle.get(title);
+    if (group) group.push(song);
+    else {
+      group = [song];
+      joined.push(group);
+    }
+    noteAll(song, group);
+  }
+  return joined;
+}
+
 /** Each song's artist, written so that the same name always matches. */
 type Artists = ReadonlyMap<Song, string>;
 
