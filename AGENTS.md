@@ -32,7 +32,7 @@ Browser tests run against two builds: `dist-mock-apple/`, which has a made-up Ap
 | `src/ui/` | Shared components and wording, such as `Note`, `FailureNote`, `Toast` and `Cover` |
 | `src/styles/` | `tokens.css` and `components.css`, started from `design/` |
 | `src/picks/` | Her picks: rules (`picks.ts`), changes, loading and Undo (`picksStore.ts`), storage and album colours |
-| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks or what she leaves out have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks. `labels.ts` tells from titles whether a song is live or a cover, and `leftOut.ts` words what was left out. A mix can have too few songs to save: check `hasTooFew` |
+| `src/mix/` | The shuffled order: what it says about itself (`mix.ts`), its name, saving it (`mixStore.ts`) and storage. A mix never changes; shuffling makes another. A Shuffle button calls `mix.shuffle()` before going to `#shuffle`; any other way there keeps the order, unless her picks, what she leaves out or how she shuffles have changed. `reshuffleStore.ts` makes a mix straight from a playlist, in place of her picks. `labels.ts` tells from titles whether a song is live or a cover, and `leftOut.ts` words what was left out. A mix can have too few songs to save: check `hasTooFew` |
 | `src/search/searchStore.ts` | When to search, retry or wait |
 | `src/music/types.ts` | Shared data: `Song`, `Album`, `Playlist` and so on |
 | `src/music/service.ts` | The `MusicService` interface |

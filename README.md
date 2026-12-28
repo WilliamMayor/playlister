@@ -2,6 +2,11 @@
 
 A web app for Apple Music subscribers: pick songs and albums, and it saves them as a new playlist in an order that feels properly shuffled.
 
+There are two ways to shuffle, and the app remembers which one you choose:
+
+- **Spread out**, the default, keeps songs from the same album or artist apart where it can.
+- **Completely random** is pure chance, so songs from the same album or artist can play in a row.
+
 It runs entirely in the browser. It makes playlists and doesn't play music.
 
 Not affiliated with or endorsed by Apple.

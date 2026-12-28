@@ -25,9 +25,9 @@ const covers = { live: false, covers: true };
 const both = { live: true, covers: true };
 
 const mixOf = (songs: Song[], leaveOut: LeaveOut) =>
-  shuffleMix(songs, createRandom(1), leaveOut);
+  shuffleMix(songs, createRandom(1), leaveOut, 'spread');
 const change = (songs: Song[], leaveOut: LeaveOut, mix: Mix) =>
-  updateMix(songs, createRandom(2), leaveOut, mix);
+  updateMix(songs, createRandom(2), leaveOut, 'spread', mix);
 const titles = ({ songs }: Pick<Mix, 'songs'>) =>
   songs.map(({ title }) => title).sort();
 

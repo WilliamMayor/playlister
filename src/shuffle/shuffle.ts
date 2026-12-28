@@ -41,6 +41,8 @@ const MAX_TRIES = 40;
  */
 export type ShuffleMethod = 'spread' | 'random';
 
+export const defaultMethod: ShuffleMethod = 'spread';
+
 export interface AlbumGroup {
   songs: Song[];
 }
@@ -61,7 +63,7 @@ export interface ShuffledSongs extends DistinctSongs {
 export function shuffleSongs(
   songs: readonly Song[],
   random: RandomSource,
-  method: ShuffleMethod = 'spread',
+  method: ShuffleMethod = defaultMethod,
 ): ShuffledSongs {
   const distinct = removeDuplicates(songs);
   const groups = groupByAlbum(distinct.songs);
