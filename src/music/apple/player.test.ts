@@ -264,16 +264,30 @@ it('pauses, and carries on', async () => {
   expect(apple.heard).toEqual(['1']);
 });
 
-it('says when a song has to wait, but not for the moments between', async () => {
+it('tells of every song, however quickly they change', async () => {
+  // Otherwise one it missed would seem to have been passed over.
   await service.player.play(songs(1, 4));
-  await settle();
-  events = [];
+  await apple.finishSong();
   await apple.finishSong();
   await settle();
-  expect(events.map(({ state }) => state)).toEqual(['playing']);
+  const told = events.map(({ state, ...rest }) => [
+    state,
+    ...Object.values(rest),
+  ]);
+  expect(told).toEqual([
+    ['playing', '1'],
+    ['loading', '2'],
+    ['loading', '3'],
+    ['playing', '3'],
+  ]);
+});
+
+it('says when a song has to wait', async () => {
+  await service.player.play(songs(1, 4));
+  await settle();
   apple.become(states.waiting);
   await settle();
-  expect(events.at(-1)).toEqual({ state: 'loading', songId: '2' });
+  expect(events.at(-1)).toEqual({ state: 'loading', songId: '1' });
 });
 
 it('plays only the latest of several songs pressed quickly', async () => {

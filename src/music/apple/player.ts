@@ -272,6 +272,13 @@ export function createApplePlayer(session: Session): MusicPlayer {
   const after = (id: string | undefined) =>
     order.slice(order.indexOf(id ?? '') + 1);
 
+  function tell(state: 'loading' | 'playing' | 'paused', songId: string) {
+    const news = `${state} ${songId}`;
+    if (news === lastReport) return;
+    lastReport = news;
+    emit({ state, songId });
+  }
+
   /** Tells what MusicKit is doing now, if that is news. */
   function report() {
     if (!kit || !run || isStarting) return;
@@ -288,10 +295,7 @@ export function createApplePlayer(session: Session): MusicPlayer {
             : undefined;
     if (!state) return;
     if (state === 'playing') heardId = songId;
-    const news = `${state} ${songId}`;
-    if (news === lastReport) return;
-    lastReport = news;
-    emit({ state, songId });
+    tell(state, songId);
   }
 
   function reportSoon() {
@@ -365,8 +369,10 @@ export function createApplePlayer(session: Session): MusicPlayer {
     music.addEventListener('nowPlayingItemDidChange', ({ item }) => {
       if (!item || !run) return;
       if (item.playbackType === PREVIEW) guardAgainstPreview();
-      if (isStarting) return;
+      if (isStarting || !order.includes(item.id)) return;
       currentId = item.id;
+      // At once: a song never told of would seem to have been passed over.
+      tell('loading', item.id);
       void extend();
     });
     music.addEventListener('playbackStateDidChange', () => {
