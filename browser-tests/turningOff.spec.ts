@@ -183,6 +183,20 @@ test('the box is a big target, and never plays the song', async ({ page }) => {
   expect(height2).toBe(whole.height);
 });
 
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: sizes['a small phone'] });
+
+  test('a tap turns a song off or on, and plays nothing', async ({ page }) => {
+    await openMix(page);
+    await boxes(page).nth(1).tap();
+    await expect(boxes(page).nth(1)).not.toBeChecked();
+    await expect(page.getByText('1 more is turned off')).toBeVisible();
+    await boxes(page).nth(1).tap();
+    await expect(boxes(page).nth(1)).toBeChecked();
+    expect(await heard(page)).toBe('');
+  });
+});
+
 test('the player passes over songs that are off, unless she presses one', async ({
   page,
 }) => {
