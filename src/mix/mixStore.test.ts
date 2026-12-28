@@ -1560,9 +1560,7 @@ describe('mixing in new songs', () => {
       app.mix.open();
       await search().reply(news(26, 101));
       expect(newIds()).toHaveLength(6);
-      expect(app.announced.at(-1)).toBe(
-        'There’s no room for more, so your new songs haven’t changed.',
-      );
+      expect(app.announced.at(-1)).toBe('There’s no room for more new songs.');
     });
 
     test('says there are no more if it finds only what she has', async () => {

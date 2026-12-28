@@ -7,8 +7,7 @@ export const LOOKING = 'Finding new songs…';
 export const SAME_ORDER = 'Your own songs are in the same order.';
 
 /** To be spoken, after a search that found some but added none. */
-export const NO_ROOM =
-  'There’s no room for more, so your new songs haven’t changed.';
+export const NO_ROOM = 'There’s no room for more new songs.';
 
 const NEEDS_MORE_OF_HERS = 'They need at least two of your own songs.';
 
