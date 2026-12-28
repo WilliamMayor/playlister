@@ -28,7 +28,7 @@ const choices = [
 
 /** Must stay on the page as the mix changes, so that focus isn't lost. */
 export function LeaveOutChoices({ mix }: { mix: Mix }) {
-  const { mix: store, announce } = useStores();
+  const { mix: store, player, announce } = useStores();
   const { leaveOut, isSaving } = useStore(store);
   const id = useId();
   const pressed = useKeepInView(mix);
@@ -41,7 +41,7 @@ export function LeaveOutChoices({ mix }: { mix: Mix }) {
     flushSync(() => store.setLeaveOut(choice, box.checked));
     const { mix: latest } = store.get();
     const words = latest && describeChoice(choice, mix, latest);
-    if (words) announce(words);
+    if (words) announce(player.tellStopped(words));
   }
 
   return (

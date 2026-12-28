@@ -11,19 +11,21 @@ import {
 } from '../mix/mix.ts';
 import type { MissingMusic } from '../mix/mixStore.ts';
 import { saveFailureWords } from '../mix/saveFailureWords.ts';
+import { isAppleMobile } from '../player/device.ts';
 import { hashFor } from '../router.ts';
 import { useStore, useStores } from '../stores.ts';
-import { Cover } from '../ui/Cover.tsx';
 import { FailureNote } from '../ui/FailureNote.tsx';
 import { LeaveOutChoices, LeftOutList } from '../ui/LeaveOut.tsx';
 import { MixStrip } from '../ui/MixStrip.tsx';
 import { Note } from '../ui/Note.tsx';
+import { PlayerTray } from '../ui/Player.tsx';
 import { ReshuffleLeftOut } from '../ui/ReshuffleResult.tsx';
 import { ShuffleMethodChoices } from '../ui/ShuffleMethodChoices.tsx';
+import { SongOrder } from '../ui/SongOrder.tsx';
 import { useGlide } from '../ui/useGlide.ts';
 
 export function ShuffleScreen({ mix }: { mix: Mix }) {
-  const { mix: store, announce } = useStores();
+  const { mix: store, player, announce } = useStores();
   const { name, missing, isSaving } = useStore(store);
   const nameBox = useRef<HTMLInputElement>(null);
   const [needsName, setNeedsName] = useState(false);
@@ -92,32 +94,30 @@ export function ShuffleScreen({ mix }: { mix: Mix }) {
         </div>
         <LeftOutList mix={mix} />
         {!isTooFew && (
-          <section className="tray" aria-label="Save">
-            <div className="tray__in">
-              <div className="btns">
-                {!isSaving && (
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() => {
-                      store.shuffle();
-                      announce('Shuffled again');
-                    }}
-                  >
-                    Shuffle again
-                  </button>
-                )}
+          <PlayerTray hasList>
+            <section className="btns" aria-label="Save">
+              {!isSaving && (
                 <button
-                  className="btn btn--primary"
+                  className="btn"
                   type="button"
-                  aria-disabled={isSaving}
-                  onClick={save}
+                  onClick={() => {
+                    store.shuffle();
+                    announce(player.tellStopped('Shuffled again'));
+                  }}
                 >
-                  {isSaving ? 'Saving…' : 'Save playlist'}
+                  Shuffle again
                 </button>
-              </div>
-            </div>
-          </section>
+              )}
+              <button
+                className="btn btn--primary"
+                type="button"
+                aria-disabled={isSaving}
+                onClick={save}
+              >
+                {isSaving ? 'Saving…' : 'Save playlist'}
+              </button>
+            </section>
+          </PlayerTray>
         )}
         {!isTooFew && <SongOrder mix={mix} />}
       </div>
@@ -138,6 +138,16 @@ const Summary = memo(function Summary({ mix }: { mix: Mix }) {
         hues={mix.songs.map(({ id }) => hues.get(id))}
         keys={mix.songs.map(({ id }) => id)}
       />
+      {isAppleMobile(navigator) && (
+        <p className="small">
+          <strong>
+            On an iPhone or iPad, music may stop when it’s locked or you switch
+            app.
+          </strong>{' '}
+          To keep listening, or to play this in the car, save the playlist and
+          play it in the Music app.
+        </p>
+      )}
     </>
   );
 });
@@ -171,35 +181,6 @@ function TooFew({ mix }: { mix: Mix }) {
     </Note>
   );
 }
-
-const SongOrder = memo(function SongOrder({ mix }: { mix: Mix }) {
-  const list = useRef<HTMLOListElement>(null);
-  useGlide(list, mix);
-  const hues = mixHues(mix);
-  return (
-    <div>
-      <h2 className="vh">Song order</h2>
-      <ol ref={list}>
-        {mix.songs.map((song, index) => (
-          <li className="row" key={song.id}>
-            <span className="num">{index + 1}</span>
-            <Cover
-              id={song.albumId ?? song.albumTitle ?? song.id}
-              hue={hues.get(song.id)}
-              artworkUrl={song.artworkUrl}
-            />
-            <span className="row__text">
-              <span className="name">{song.title}</span>
-              <span className="sub">
-                {[song.artist, song.albumTitle].filter(Boolean).join(' · ')}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-});
 
 function SaveProblem() {
   const { mix } = useStores();

@@ -24,7 +24,7 @@ const methods: readonly {
 ];
 
 export function ShuffleMethodChoices({ mix }: { mix: Mix }) {
-  const { mix: store, announce } = useStores();
+  const { mix: store, player, announce } = useStores();
   const { method, isSaving } = useStore(store);
   const id = useId();
   const pressed = useKeepInView(mix);
@@ -35,7 +35,7 @@ export function ShuffleMethodChoices({ mix }: { mix: Mix }) {
     // Drawn first, as in LeaveOutChoices.
     flushSync(() => store.setMethod(choice));
     const { mix: latest } = store.get();
-    if (latest) announce(shuffledAgain(latest));
+    if (latest) announce(player.tellStopped(shuffledAgain(latest)));
   }
 
   return (

@@ -1,7 +1,9 @@
 import { mixHues } from '../mix/mix.ts';
 import type { LastSave } from '../mix/mixStore.ts';
+import { usePlaysSaved } from '../player/usePlaysSaved.ts';
 import { useStore, useStores } from '../stores.ts';
 import { MixStrip } from '../ui/MixStrip.tsx';
+import { PlayerTray } from '../ui/Player.tsx';
 import { count } from '../ui/words.ts';
 
 export function SavedScreen({ save }: { save: LastSave }) {
@@ -10,6 +12,7 @@ export function SavedScreen({ save }: { save: LastSave }) {
   const { isSaving } = useStore(mix);
   const hasPicks = useStore(picks).picks.items.length > 0;
   const hues = mixHues(save);
+  const hasPlayer = usePlaysSaved();
   return (
     <div className="text stack stack--5">
       <div className="stack stack--2">
@@ -89,6 +92,7 @@ export function SavedScreen({ save }: { save: LastSave }) {
           </button>
         )}
       </div>
+      {hasPlayer && <PlayerTray />}
     </div>
   );
 }

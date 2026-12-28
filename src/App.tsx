@@ -9,6 +9,7 @@ import {
 import { SAVING_KEY } from './mix/storedMix.ts';
 import type { MusicFailure } from './music/errors.ts';
 import { PICKS_KEY } from './picks/storedPicks.ts';
+import { usePlaysSaved } from './player/usePlaysSaved.ts';
 import { hashFor, type Route } from './router.ts';
 import { AlbumScreen } from './screens/AlbumScreen.tsx';
 import { ArtistScreen } from './screens/ArtistScreen.tsx';
@@ -58,7 +59,9 @@ function Shell() {
   const isShuffle = route.screen === 'shuffle';
   const hasPanel =
     entered && !isPicks && !isShuffle && route.screen !== 'saved';
-  const hasTray = (hasPanel || isPicks) && items.length > 0;
+  const hasPlayer = usePlaysSaved() && route.screen === 'saved';
+  const hasTray =
+    isShuffle || hasPlayer || ((hasPanel || isPicks) && items.length > 0);
   const content = (
     <>
       {signOutProblem}
@@ -71,7 +74,7 @@ function Shell() {
 
   return (
     <div
-      className={`app ${hasPanel ? 'has-side' : ''} ${hasTray || isShuffle ? 'has-tray' : ''}`}
+      className={`app ${hasPanel ? 'has-side' : ''} ${hasTray ? 'has-tray' : ''}`}
     >
       <button className="skip" type="button" onClick={focusHeading}>
         Skip to content
@@ -102,7 +105,7 @@ function Shell() {
           <div className="stack stack--5">{content}</div>
         )}
       </main>
-      {hasTray && <PicksTray isOnPicks={isPicks} />}
+      {(hasPanel || isPicks) && <PicksTray isOnPicks={isPicks} />}
       <Toast />
       <Announcer />
       <footer className="foot stack stack--1">
@@ -263,9 +266,12 @@ function useScreenChange(key: string, title: string) {
 
 /** Hidden tabs don't search, and picks may change in another tab. */
 function useOutsideChanges() {
-  const { picks, search, mix } = useStores();
+  const { picks, search, mix, player } = useStores();
   useEffect(() => {
-    const onVisibility = () => search.setVisible(!document.hidden);
+    const onVisibility = () => {
+      search.setVisible(!document.hidden);
+      player.setVisible(!document.hidden);
+    };
     const onStorage = ({ key }: StorageEvent) => {
       if (key === PICKS_KEY || key === null) picks.reload();
       if (key === SAVING_KEY || key === null) {
@@ -279,7 +285,7 @@ function useOutsideChanges() {
       document.removeEventListener('visibilitychange', onVisibility);
       removeEventListener('storage', onStorage);
     };
-  }, [picks, search, mix]);
+  }, [picks, search, mix, player]);
 }
 
 function Announcer() {

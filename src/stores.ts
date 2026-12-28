@@ -7,6 +7,8 @@ import {
 import type { MusicService } from './music/service.ts';
 import type { Album, Artist, Song } from './music/types.ts';
 import { createPicksStore, type PicksStore } from './picks/picksStore.ts';
+import { isAppleMobile } from './player/device.ts';
+import { createPlayerStore, type PlayerStore } from './player/playerStore.ts';
 import type { Router } from './router.ts';
 import { createSearchStore, type SearchStore } from './search/searchStore.ts';
 import { createStore, type ReadableStore } from './store.ts';
@@ -23,6 +25,8 @@ export interface Stores {
   search: SearchStore;
   /** The shuffled order, and saving it. */
   mix: MixStore;
+  /** Playing the mix. */
+  player: PlayerStore;
   /** Making a mix straight from a playlist. */
   reshuffle: ReshuffleStore;
   /** Spoken by screen readers, and not shown. */
@@ -68,12 +72,23 @@ export function createStores(
     // Takes the place of Shuffle, or Back would show the earlier mix there.
     onUndo: () => router.replace({ screen: 'playlists' }),
   });
+  const player = createPlayerStore(service, mix, {
+    announce,
+    isAppleMobile: isAppleMobile(navigator),
+    // A hint: some browsers say they are online when they aren't.
+    isOnline: () => navigator.onLine,
+  });
   // Before any screen hears of the change, so that Shuffle has a mix to draw.
   const followRoute = () => {
     const { screen } = router.get();
     if (screen === 'shuffle') mix.open();
     else mix.close();
     if (screen === 'saved' && !mix.get().failure) mix.dismissNews();
+    // The controls aren't on other screens. A save opens Saved by itself, so
+    // stopping there would seem like a fault.
+    const { mix: current, lastSave } = mix.get();
+    const isSaved = screen === 'saved' && lastSave?.songs === current?.songs;
+    if (screen !== 'shuffle' && !isSaved) player.pause();
   };
   followRoute();
   const stopFollowing = router.subscribe(followRoute);
@@ -84,6 +99,7 @@ export function createStores(
     announce,
     picks,
     mix,
+    player,
     reshuffle,
     search: createSearchStore(service, {
       announce,
@@ -93,6 +109,7 @@ export function createStores(
     loaded: { artistAlbums: new Map(), albumSongs: new Map() },
     close() {
       stopFollowing();
+      player.close();
       mix.stop();
       reshuffle.close();
       picks.stopAddingAll();
