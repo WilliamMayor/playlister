@@ -259,6 +259,18 @@ describe('shuffleSongs', () => {
     }
   });
 
+  it('finds an order with few repeats for two artists with uneven albums', () => {
+    let repeats = 0;
+    for (const songs of runs(makeArtists([10, 9, 4], [12, 14]))) {
+      repeats += countArtistRepeats(songs);
+      // Three fifths of the places between the biggest album's songs.
+      expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(3);
+      expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(6);
+    }
+    // The best possible is 4 or fewer.
+    expect(repeats / RUNS).toBeLessThan(7);
+  });
+
   it('ignores case and accents in artist names', () => {
     const names = ['Beyoncé', 'BEYONCE', 'Other', 'Another'];
     const mix = makeMix(5, 5, 5, 5).map((song, index) => ({
@@ -294,6 +306,32 @@ describe('shuffleSongs', () => {
         expect(countArtistRepeats(songs)).toBe(0);
         expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(3);
       }
+    });
+
+    it('keeps artists apart across several by the same artists', () => {
+      const mix = makeMix(10, 10, 10).map((song, index) => ({
+        ...song,
+        artist: `Artist ${index % 2}`,
+      }));
+      for (const songs of runs(mix)) {
+        expect(countArtistRepeats(songs)).toBe(0);
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(2);
+        expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(4);
+      }
+    });
+
+    it('rarely repeats an artist when two share every artist', () => {
+      const mix = makeMix(12, 12).map((song, index) => ({
+        ...song,
+        artist: `Artist ${index % 3}`,
+      }));
+      let repeats = 0;
+      for (const songs of runs(mix)) {
+        repeats += countArtistRepeats(songs);
+        expect(closest(songs, sameAlbum)).toBeGreaterThanOrEqual(2);
+        expect(closest(songs, neighbours)).toBeGreaterThanOrEqual(4);
+      }
+      expect(repeats / RUNS).toBeLessThan(0.1);
     });
 
     it('keeps artists apart within it when it is the only album', () => {

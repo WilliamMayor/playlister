@@ -23,7 +23,7 @@ import { pickRandom, type RandomSource, shuffled } from './random.ts';
  *   goes no further: an artist can be back after one other song.
  *
  * Some mixes can't meet the last three in full. Those get the best of several
- * tries, and never put an album side by side if that can be avoided. Album gaps
+ * tries, improved by swapping songs, and never put an album side by side if that can be avoided. Album gaps
  * come before artists. An artist with more than half the songs has to repeat, so
  * those repeats are spread out instead of being left for the end.
  *
@@ -34,6 +34,13 @@ const LOOSENESS = 0.9;
 /** Three fifths, as a fraction so that rounding up is exact. */
 const MIN_GAP = { top: 3, bottom: 5 };
 const MAX_TRIES = 40;
+/** How many tries before leaving repeats for swaps, which do more for less. */
+const MAX_REPEAT_TRIES = 8;
+/** Limits on the swaps tried when improving an order, to bound the time. */
+const SWAPS_PER_SONG = 50;
+const MAX_SWAPS = 20_000;
+/** How many swaps to try for one repeat before moving on to the next. */
+const SWAPS_PER_REPEAT = 10;
 
 /**
  * How to order songs: `spread` is Playlister's own way, which keeps related
@@ -213,7 +220,7 @@ function mergeAlbums(
   if (dominant) {
     const others = queues.filter((queue) => queue !== dominant);
     const between = mergeAlbums(others, artists, random);
-    return breakUp(dominant, between, artists, random);
+    return breakUp(dominant, between, others, artists, random);
   }
 
   const fewestRepeats = findFewestRepeats(songs, artists);
@@ -222,11 +229,19 @@ function mergeAlbums(
     shortfall: Number.POSITIVE_INFINITY,
     repeats: Number.POSITIVE_INFINITY,
   };
+  let current = queues;
   let looseness = LOOSENESS;
   let avoidRepeats = true;
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    // Another track order can fix a compilation's repeats. Slow for long ones.
+    if (attempt > 0 && attempt < MAX_REPEAT_TRIES)
+      current = queues.map((queue) =>
+        countByArtist(queue, artists).size > 1
+          ? orderTracks(queue, artists, random)
+          : queue,
+      );
     const result = spreadAlbums(
-      queues,
+      current,
       artists,
       avoidRepeats,
       looseness,
@@ -237,7 +252,11 @@ function mergeAlbums(
       (result.shortfall === best.shortfall && result.repeats < best.repeats)
     )
       best = result;
-    if (best.shortfall === 0 && best.repeats <= fewestRepeats) break;
+    if (
+      best.shortfall === 0 &&
+      (best.repeats <= fewestRepeats || attempt + 1 >= MAX_REPEAT_TRIES)
+    )
+      break;
     // Less looseness makes the gaps easier to keep. So can ignoring artists, so
     // that is tried every other time.
     if (result.shortfall > 0) {
@@ -245,7 +264,7 @@ function mergeAlbums(
       avoidRepeats = !avoidRepeats;
     } else avoidRepeats = true;
   }
-  return best.order;
+  return swapRepeats(best.order, queues, artists, random);
 }
 
 function countByArtist(
@@ -264,6 +283,11 @@ function countByArtist(
 function findFewestRepeats(songs: readonly Song[], artists: Artists): number {
   const most = Math.max(0, ...countByArtist(songs, artists).values());
   return Math.max(0, most * 2 - songs.length - 1);
+}
+
+/** The fewest places apart an album's songs should be. */
+function findMinGap(count: number, total: number): number {
+  return Math.ceil((total * MIN_GAP.top) / (count * MIN_GAP.bottom));
 }
 
 /** How many songs follow one by the same artist. */
@@ -294,12 +318,12 @@ function findRepeats(
 
 /**
  * Splits an album too big to avoid sitting next to itself into runs as short as
- * possible, with one of the other songs between each. If it is a compilation,
- * tries other track orders until its artists are apart from those songs too.
+ * possible, with one of the other songs between each.
  */
 function breakUp(
   dominant: Queue,
   others: readonly Song[],
+  otherQueues: readonly Queue[],
   artists: Artists,
   random: RandomSource,
 ): Song[] {
@@ -312,26 +336,172 @@ function breakUp(
     ),
     random,
   );
-  const fewestRepeats = findFewestRepeats([...dominant, ...others], artists);
-  let best: Song[] = [];
-  let repeats = Number.POSITIVE_INFINITY;
-  let queue = dominant;
-  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
-    if (attempt > 0) queue = orderTracks(dominant, artists, random);
-    let used = 0;
-    const order = runLengths.flatMap((length, index) => {
-      const run = queue.slice(used, used + length);
-      used += length;
-      return [...others.slice(index - 1, index), ...run];
-    });
-    const found = countRepeats(order, artists);
-    if (found < repeats) {
-      best = order;
-      repeats = found;
-    }
-    if (repeats <= fewestRepeats) break;
+  let used = 0;
+  const order = runLengths.flatMap((length, index) => {
+    const run = dominant.slice(used, used + length);
+    used += length;
+    return [...others.slice(index - 1, index), ...run];
+  });
+  return swapRepeats(order, otherQueues, artists, random, dominant);
+}
+
+/** An album's songs and where they are in the list, both in playing order. */
+interface Placed {
+  songs: Song[];
+  places: number[];
+  minGap: number;
+  /** How many of the album's songs apart neighbouring tracks must stay. */
+  apart: number;
+  neighbours: Neighbours;
+  hasManyArtists: boolean;
+}
+
+/**
+ * Swaps songs to get rid of repeats, without bringing an album's songs closer
+ * than their smallest gap, or its neighbouring tracks closer than they were.
+ * Swaps that only move a repeat are kept too, as it may be easier to get rid of
+ * from there. Songs of `dominant` only swap with each other, to keep its runs.
+ */
+function swapRepeats(
+  songs: readonly Song[],
+  queues: readonly Queue[],
+  artists: Artists,
+  random: RandomSource,
+  dominant?: Queue,
+): Song[] {
+  const order = [...songs];
+  const fewestRepeats = findFewestRepeats(order, artists);
+  let repeats = countRepeats(order, artists);
+  if (repeats <= fewestRepeats) return order;
+
+  const albums = new Map<Song, Placed>();
+  const placeOf = new Map(order.map((song, place) => [song, place]));
+  for (const queue of dominant ? [dominant, ...queues] : queues) {
+    // Their order in the list can differ from the queue's by now.
+    const inOrder = [...queue].sort(
+      (a, b) => (placeOf.get(a) ?? 0) - (placeOf.get(b) ?? 0),
+    );
+    const neighbours = findNeighbours(inOrder);
+    const album: Placed = {
+      songs: inOrder,
+      places: inOrder.map((song) => placeOf.get(song) ?? 0),
+      minGap: findMinGap(queue.length, order.length),
+      apart: Math.min(
+        findTrackDistance(queue.length),
+        findClosestNeighbours(inOrder, neighbours),
+      ),
+      neighbours,
+      hasManyArtists: countByArtist(queue, artists).size > 1,
+    };
+    for (const song of queue) albums.set(song, album);
   }
-  return best;
+  const dominantAlbum = dominant?.[0] && albums.get(dominant[0]);
+
+  const isRepeat = (place: number) => {
+    const song = order[place];
+    const previous = order[place - 1];
+    return Boolean(
+      song && previous && artists.get(song) === artists.get(previous),
+    );
+  };
+  /** Swaps two places if that adds no repeats. Says whether it did. */
+  const swapPlaces = (a: number, b: number): boolean => {
+    const first = order[a];
+    const second = order[b];
+    if (!first || !second) return false;
+    const affected = [...new Set([a, a + 1, b, b + 1])];
+    const before = affected.filter(isRepeat).length;
+    order[a] = second;
+    order[b] = first;
+    const added = affected.filter(isRepeat).length - before;
+    if (added > 0) {
+      order[a] = first;
+      order[b] = second;
+      return false;
+    }
+    repeats += added;
+    return true;
+  };
+
+  const maxSwaps = Math.min(MAX_SWAPS, order.length * SWAPS_PER_SONG);
+  let swaps = 0;
+  const isDone = () => repeats <= fewestRepeats || swaps >= maxSwaps;
+  while (!isDone()) {
+    for (let place = 1; place < order.length; place++) {
+      for (let tries = 0; tries < SWAPS_PER_REPEAT; tries++) {
+        if (!isRepeat(place) || isDone()) break;
+        swaps++;
+        const from = random() < 0.5 ? place : place - 1;
+        const song = order[from];
+        const album = song && albums.get(song);
+        if (!album) continue;
+        const index = album.places.indexOf(from);
+
+        if (
+          album === dominantAlbum ||
+          (album.hasManyArtists && random() < 0.5)
+        ) {
+          const other = Math.floor(random() * album.songs.length);
+          const to = album.places[other];
+          if (to === undefined || !canSwapTracks(album, index, other)) continue;
+          if (swapPlaces(from, to)) swapItems(album.songs, index, other);
+          continue;
+        }
+
+        // Between the album's songs on either side, to keep them in order.
+        const start = (album.places[index - 1] ?? -1) + 1;
+        const end = album.places[index + 1] ?? order.length;
+        const to = start + Math.floor(random() * (end - start));
+        const otherSong = order[to];
+        const other = otherSong && albums.get(otherSong);
+        if (!other || other === album || other === dominantAlbum) continue;
+        const otherIndex = other.places.indexOf(to);
+        if (
+          canMove(album, index, to) &&
+          canMove(other, otherIndex, from) &&
+          swapPlaces(from, to)
+        ) {
+          album.places[index] = to;
+          other.places[otherIndex] = from;
+        }
+      }
+    }
+  }
+  return order;
+}
+
+/**
+ * Whether one of an album's songs can go in another place without passing the
+ * ones on either side, or being too close to them if it wasn't already.
+ */
+function canMove({ places, minGap }: Placed, index: number, to: number) {
+  const from = places[index] ?? 0;
+  const previous = places[index - 1] ?? Number.NEGATIVE_INFINITY;
+  const next = places[index + 1] ?? Number.POSITIVE_INFINITY;
+  const allowed = Math.min(minGap, from - previous, next - from);
+  return to - previous >= allowed && next - to >= allowed;
+}
+
+/** Whether two of an album's songs can swap and keep neighbours apart. */
+function canSwapTracks(album: Placed, a: number, b: number): boolean {
+  const { songs, neighbours, apart } = album;
+  if (a === b) return false;
+  const isClear = (song: Song | undefined, to: number, from: number) =>
+    !song ||
+    (neighbours.get(song) ?? []).every((neighbour) => {
+      const index = songs.indexOf(neighbour);
+      // The neighbour may be the song it swaps with.
+      return Math.abs((index === to ? from : index) - to) >= apart;
+    });
+  return isClear(songs[a], b, a) && isClear(songs[b], a, b);
+}
+
+function swapItems<T>(items: T[], a: number, b: number) {
+  const first = items[a];
+  const second = items[b];
+  if (first === undefined || second === undefined) return;
+  items[a] = second;
+  items[b] = first;
 }
 
 interface SpreadResult {
@@ -369,7 +539,7 @@ function spreadAlbums(
       played: 0,
       song: queue[0],
       artist: queue[0] && artists.get(queue[0]),
-      minGap: Math.ceil((total * MIN_GAP.top) / (count * MIN_GAP.bottom)),
+      minGap: findMinGap(count, total),
       lastPlace: Number.NEGATIVE_INFINITY,
       dueAt,
       due: dueAt(0),
@@ -419,6 +589,11 @@ function spreadAlbums(
   return { order, shortfall, repeats: countRepeats(order, artists) };
 }
 
+/** How many of an album's songs apart neighbouring tracks should ideally be. */
+function findTrackDistance(count: number): number {
+  return Math.min(4, Math.max(2, Math.floor(count / 4)));
+}
+
 /** Orders one album's songs, keeping neighbouring tracks apart. */
 function orderTracks(
   songs: readonly Song[],
@@ -431,7 +606,7 @@ function orderTracks(
   let fewestClashes = Number.POSITIVE_INFINITY;
   let repeats = Number.POSITIVE_INFINITY;
   // How many of the album's songs apart neighbours should be.
-  let distance = Math.min(4, Math.max(2, Math.floor(songs.length / 4)));
+  let distance = findTrackDistance(songs.length);
   for (; distance >= 2 && fewestClashes > 0; distance--) {
     for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
       const { order, clashes } = tryTrackOrder(
@@ -513,4 +688,19 @@ function findNeighbours(songs: readonly Song[]): Neighbours {
     neighbours.get(next)?.push(song);
   });
   return neighbours;
+}
+
+/** How near any two neighbouring tracks are, counting only their album. */
+function findClosestNeighbours(
+  songs: readonly Song[],
+  neighbours: Neighbours,
+): number {
+  const places = new Map(songs.map((song, index) => [song, index]));
+  return Math.min(
+    ...songs.flatMap((song, index) =>
+      (neighbours.get(song) ?? []).map((other) =>
+        Math.abs((places.get(other) ?? 0) - index),
+      ),
+    ),
+  );
 }
