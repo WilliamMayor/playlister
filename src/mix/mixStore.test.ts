@@ -1509,6 +1509,16 @@ describe('mixing in new songs', () => {
     expect(app.searches).toHaveLength(1);
   });
 
+  test('one she turned off stays away after leaving out live ones and back', async () => {
+    const [first, ...rest] = news(4);
+    await withNew([{ ...(first as Song), title: 'New 1 (Live)' }, ...rest]);
+    turnOff('new1');
+    app.mix.setLeaveOut('live', true);
+    app.mix.setLeaveOut('live', false);
+    app.mix.shuffle();
+    expect(newIds()).toEqual(['new2', 'new3', 'new4']);
+  });
+
   test('works with a completely random order', async () => {
     app.mix.open();
     app.mix.setMethod('random');

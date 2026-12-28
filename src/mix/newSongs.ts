@@ -108,7 +108,8 @@ export function renew(
 
 /**
  * For another choice of what to leave out that hasn't changed the order of hers.
- * Spares take the places of new songs that she now leaves out.
+ * Spares take the places of new songs that she now leaves out. Any of those that
+ * were off don't come back.
  */
 export function relabel(
   before: NewSongs,
@@ -126,11 +127,20 @@ export function relabel(
     const next = stays.has(song) ? song : others.next().value;
     return next ? { song: next, after } : [];
   });
+  const off = new Set(before.off);
+  const turnedDown = before.added.filter(
+    ({ song }) => off.has(song.id) && !stays.has(song),
+  );
+  const unwanted = [
+    ...before.unwanted,
+    ...turnedDown.map(({ song }) => simplify(song.artist)),
+  ];
   return {
     ...before,
     added,
     off: before.off.filter((id) => added.some(({ song }) => song.id === id)),
-    spares: findSpares(pool, added, before.unwanted),
+    spares: findSpares(pool, added, unwanted),
+    unwanted,
   };
 }
 
